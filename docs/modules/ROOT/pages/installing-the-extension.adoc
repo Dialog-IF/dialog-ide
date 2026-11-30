@@ -12,7 +12,7 @@ working.
 is `hlship.dialog-ide`.
 . Click *Install*.
 
-image::marketplace-extension-page.png["the Dialog IDE marketplace page inside VS Code's Extensions view, Install button visible; if the unverified-publisher note shows, include it in the crop"]
+image::marketplace-extension-page.png["the Dialog IDE marketplace page inside VS Code's Extensions view, Install button visible"]
 
 During or after installing you may see a note that the publisher is *not verified* — the wording is
 along the lines of "hlship is not a verified publisher" or "This publisher has not verified

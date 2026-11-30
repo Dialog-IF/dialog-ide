@@ -47,7 +47,7 @@ To open one, use menu:File[Open Folder...] (on macOS, menu:File[Open...]). The *
 left — the top icon in the Activity Bar, or kbd:[Cmd+Shift+E] / kbd:[Ctrl+Shift+E] — shows the
 folder's contents. You will open a Dialog project this way in xref:initializing-a-project.adoc[].
 
-image::vscode-first-window.png["a fresh VS Code window, Welcome tab, Activity Bar on the left labeled"]
+image::vscode-first-window.png["a fresh VS Code window, Welcome tab, Activity Bar on the left with the Explorer icon labeled"]
 
 [[the-command-palette]]
 == The Command Palette

@@ -1,0 +1,12 @@
+{
+  "name": "dialog-ide-doc-screenshots",
+  "private": true,
+  "description": "Regenerates the manual's screenshots (docs/modules/ROOT/images). Not part of the published extension.",
+  "type": "module",
+  "scripts": {
+    "shots": "node shoot.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "^1.65.1"
+  }
+}

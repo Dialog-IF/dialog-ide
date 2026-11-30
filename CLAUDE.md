@@ -48,6 +48,9 @@ npm test
 ```
 Jest. Nearly everything mocks `child_process` - the two exceptions (`dgdebug-integration.spec.ts`, `session-runner.spec.ts`) spawn a real `dgdebug` and self-skip (`describe.skip`/`it.skip`) when it isn't on `PATH`, so the suite stays portable to machines/CI without the Dialog toolchain installed (verified: 675/681 pass with the toolchain fully hidden). CI runs this on every PR via `.github/workflows/test.yml`.
 
+### Manual screenshots
+Every image in `docs/modules/ROOT/images/` is generated, not captured by hand: `scripts/doc-screenshots/` drives headless Chrome (Skein/Trace UI, exported web page) and the installed VS Code (over its CDP port) with Playwright. See the `regenerate-doc-screenshots` skill (`.claude/skills/regenerate-doc-screenshots/SKILL.md`) for prerequisites and usage; in short, `npm run build`, then `cd scripts/doc-screenshots && node shoot.mjs [slug...]`. Re-run it (and review the images) after any UI change that shows up in the manual.
+
 ### Packaging
 ```bash
 npx vsce package
