@@ -2,6 +2,7 @@
 
 ## 0.7.0 - Unreleased
 
+- Fix the mouse cursor staying an arrow over the new/error count badges, search results, and the knot menu's items and color swatches
 - Add a navbar button to show/hide the navigation graph (remembered across reloads)
 - Add "Run This Skein" to a `.skein` file's Explorer right-click menu and editor title bar
 - Skeins now open as real editor tabs (also via "Open With... > Dialog IDE Skein"): unsaved changes show a dot on the tab, ⌘S saves, closing asks Save / Don't Save / Cancel, and unsaved changes survive quitting VS Code
