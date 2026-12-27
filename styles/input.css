@@ -242,8 +242,8 @@ html {
    below actually take over positioning, since position-area only fills in inset properties that
    are auto.
 
-   dropdown-right/dropdown-left (the same modifier classes already on the trigger, from
-   knot-menu.ts) key which side position-area uses - own rules here rather than trying to read
+   dropdown-right (and, for the transcript, dropdown-bottom + dropdown-end - see below) - the same
+   modifier classes already on the trigger, from knot-menu.ts - key which side position-area uses - own rules here rather than trying to read
    daisyUI's --anchor-h/--anchor-v custom properties, since those were likewise computed for the
    position:absolute case. position-try-fallbacks lets the browser flip the popup to the other
    side on its own if the chosen one would still run off the viewport, rather than that being
@@ -256,8 +256,21 @@ html {
 .dropdown-right .knot-menu-popover {
   position-area: right;
 }
-.dropdown-left .knot-menu-popover {
+
+/* Transcript placement (dropdown-bottom + dropdown-end on the trigger, from knot-menu.ts): below the
+   trigger with the menu's right edge flush to the trigger's right edge ("bottom span-left"), so the
+   knot's own text beside and above the trigger stays readable - unlike "left", which centers the
+   menu vertically on the trigger and covers the response text on both sides of it (issue #5).
+   Fallbacks, in order: the same placement above the trigger (flip-block) when there's no room
+   below, then the old centered-left placement (--knot-menu-left), which always fits - needed when
+   the trigger sits mid-viewport in a short window and the (~11 item) menu fits neither above nor
+   below. */
+@position-try --knot-menu-left {
   position-area: left;
+}
+.dropdown-bottom.dropdown-end .knot-menu-popover {
+  position-area: bottom span-left;
+  position-try-fallbacks: flip-block, --knot-menu-left;
 }
 
 /* Tooltip direction overrides.

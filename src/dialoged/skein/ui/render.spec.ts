@@ -446,8 +446,8 @@ describe('renderKnotList', () => {
     const knot1Section = html.split('id="knot-1"')[1].split('id="knot-')[0];
     expect(knot1Section).toContain(`data-on:click="if (!evt.target.closest('details')) { $knotId = 1; @post('/actions/select-knot') }"`);
     expect(knot1Section).not.toContain('data-on:contextmenu');
-    expect(knot1Section).toContain('<details class="dropdown dropdown-left font-sans" style="anchor-name: --knot-menu-transcript-1">'); // present, but not open
-    expect(knot1Section).not.toContain('<details class="dropdown dropdown-left font-sans" open style="anchor-name: --knot-menu-transcript-1">');
+    expect(knot1Section).toContain('<details class="dropdown dropdown-bottom dropdown-end font-sans" style="anchor-name: --knot-menu-transcript-1">'); // present, but not open
+    expect(knot1Section).not.toContain('<details class="dropdown dropdown-bottom dropdown-end font-sans" open style="anchor-name: --knot-menu-transcript-1">');
   });
 
   it("wires the menu's New Child item to its own route, distinct from plain select-knot navigation", () => {
@@ -496,8 +496,8 @@ describe('renderKnotList', () => {
     const html = renderKnotList(tree, 1);
     const knot0Section = html.split('id="knot-0"')[1].split('id="knot-1"')[0];
     const knot1Section = html.split('id="knot-1"')[1];
-    expect(knot0Section).not.toContain('<details class="dropdown dropdown-left font-sans" open style="anchor-name: --knot-menu-transcript-0">');
-    expect(knot1Section).toContain('<details class="dropdown dropdown-left font-sans" open style="anchor-name: --knot-menu-transcript-1">');
+    expect(knot0Section).not.toContain('<details class="dropdown dropdown-bottom dropdown-end font-sans" open style="anchor-name: --knot-menu-transcript-0">');
+    expect(knot1Section).toContain('<details class="dropdown dropdown-bottom dropdown-end font-sans" open style="anchor-name: --knot-menu-transcript-1">');
   });
 
   it('escapes HTML and converts ANSI bold to a [B]...[/B] marker within a diff (never-blessed knot)', () => {
@@ -814,7 +814,7 @@ describe('renderApp', () => {
   it('threads graphMenuId and transcriptMenuId through independently - each pane only opens its own', () => {
     const tree = SkeinTree.newTree('dgdebug', 1).addChild(0, 'look', { text: 'a', inputType: 'line' }).setActiveKnotId(1);
     const graphOpen = '<details class="dropdown dropdown-right font-sans" open style="anchor-name: --knot-menu-graph-1">';
-    const transcriptOpen = '<details class="dropdown dropdown-left font-sans" open style="anchor-name: --knot-menu-transcript-1">';
+    const transcriptOpen = '<details class="dropdown dropdown-bottom dropdown-end font-sans" open style="anchor-name: --knot-menu-transcript-1">';
 
     // Only the graph pane's menu open (transcriptMenuId omitted/null).
     const graphOnly = renderApp(INFO, tree, 1);

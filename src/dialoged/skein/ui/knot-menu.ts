@@ -41,11 +41,15 @@
  * see the document click listener in main.js, which now closes the popover itself, not just the
  * <details> element.
  *
- * direction ('right' for the tree pane, 'left' for the transcript - see tree-pane.ts/render.ts's
- * call sites) picks which of daisyUI's dropdown-left/dropdown-right modifiers to use (see
+ * PANE_CONFIG's directionClass picks which of daisyUI's dropdown modifiers to use (see
  * node_modules/daisyui/components/dropdown.css) - which side the menu opens on relative to its
- * trigger. The transcript is the right-hand column, so its trigger sits near the window's right
- * edge; opening rightward there ran the menu off-screen, hence 'left' for that pane.
+ * trigger; styles/input.css keys the actual position-area off these same classes. The tree pane
+ * opens rightward (dropdown-right) over mostly-blank canvas. The transcript is the right-hand
+ * column, so its trigger sits near the window's right edge: opening rightward ran the menu
+ * off-screen, and opening leftward (dropdown-left, centered vertically on the trigger) covered the
+ * knot's own response text on both sides of the trigger. It now opens below the trigger, right
+ * edge flush (dropdown-bottom dropdown-end), falling back to above and then to the old centered-
+ * left placement when there isn't room - see the .dropdown-bottom.dropdown-end rule in input.css.
  *
  * position:fixed + real CSS anchor positioning (anchor-name/position-anchor, both real, current
  * CSS - see https://developer.mozilla.org/en-US/docs/Web/CSS/CSS_anchor_positioning) replaces
@@ -122,7 +126,7 @@ export type KnotMenuOpenRoute = '/actions/open-graph-menu' | '/actions/open-tran
 
 const PANE_CONFIG: Record<KnotMenuOpenRoute, { pane: string; directionClass: string }> = {
   '/actions/open-graph-menu': { pane: 'graph', directionClass: 'dropdown-right' },
-  '/actions/open-transcript-menu': { pane: 'transcript', directionClass: 'dropdown-left' }
+  '/actions/open-transcript-menu': { pane: 'transcript', directionClass: 'dropdown-bottom dropdown-end' }
 };
 
 // Trigger button + icon sizing for the "..." menu trigger. 'compact' (the tree pane's tight,

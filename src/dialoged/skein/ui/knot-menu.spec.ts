@@ -10,6 +10,18 @@ describe('renderKnotMenu', () => {
     expect(html).toContain('data-effect="if (el.isConnected) el.togglePopover(true)"');
   });
 
+  // The transcript menu opens below its trigger (right edge flush) instead of centered to the left,
+  // where it covered the knot's own response text; the tree pane keeps opening rightward. The
+  // actual position-area for each lives in styles/input.css, keyed off these classes.
+  it('opens the graph pane menu rightward and the transcript menu below-and-aligned-to-the-end', () => {
+    expect(renderKnotMenu(3, true, false, '/actions/open-graph-menu')).toContain(
+      '<details class="dropdown dropdown-right font-sans"'
+    );
+    expect(renderKnotMenu(3, true, false, '/actions/open-transcript-menu')).toContain(
+      '<details class="dropdown dropdown-bottom dropdown-end font-sans"'
+    );
+  });
+
   describe('Trace item', () => {
     it('posts to trace-knot with the knot id for a non-root knot (after opening the standalone trace tab)', () => {
       const html = renderKnotMenu(3, true, true, '/actions/open-transcript-menu');
