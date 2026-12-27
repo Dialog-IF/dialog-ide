@@ -26,7 +26,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           # registry-url makes `npm publish` below pick up NODE_AUTH_TOKEN automatically - needed
           # for the npm registry publish (dgbuild), a separate distribution channel from the
