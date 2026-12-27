@@ -140,6 +140,18 @@
         }
       ]
     },
+    "customEditors": [
+      {
+        "viewType": "dialog-ide.skeinEditor",
+        "displayName": "Dialog IDE Skein",
+        "selector": [
+          {
+            "filenamePattern": "*.skein"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
     "configuration": {
       "title": "Dialog IDE",
       "properties": {
@@ -179,6 +191,12 @@
         "key": "ctrl+shift+a",
         "mac": "cmd+shift+a",
         "when": "activeWebviewPanelId == 'dialogIdeSkein'"
+      },
+      {
+        "command": "workbench.action.showCommands",
+        "key": "ctrl+shift+a",
+        "mac": "cmd+shift+a",
+        "when": "activeCustomEditorId == 'dialog-ide.skeinEditor'"
       },
       {
         "command": "workbench.action.showCommands",

@@ -39,6 +39,11 @@ Explorer, or use the play button in the editor title bar when the file is open a
 | Stops the running session. Stopping never saves.
 |===
 
+You can also open a `.skein` file straight into the Skein: right-click it in the Explorer and choose
+*Open With...* > *Dialog IDE Skein*, or use *View: Reopen Editor With...* when it is already open as
+text. The Skein replaces the text view in that tab, and the session starts. Plain double-click
+still opens the file as text. As with the panel, closing the tab stops the session without saving.
+
 Only one session runs at a time; starting another prompts you to stop the current one. The status
 bar shows the running session's file and engine, and clicking it opens the panel (or, when nothing
 is running, starts the default skein).

@@ -63,6 +63,12 @@ const EXPORT_FORMATS: ReadonlyArray<ExportConfig['format']> = ['zblorb', 'z8', '
 
 let skeinService: SkeinService | undefined;
 let skeinPanel: vscode.WebviewPanel | undefined;
+// Set only when skeinPanel is a custom-editor tab (SkeinEditorProvider - "Open With... > Dialog IDE
+// Skein" on a .skein file) rather than a plain panel created by ensureSkeinPanel: the session id
+// (file name without ".skein") of the document that tab belongs to. Such a tab is tied to its file
+// by VS Code, so it must never be re-pointed at a different session (see ensureSkeinPanel) and
+// keeps VS Code's own tab title (see refreshSkeinPanel).
+let skeinPanelFile: string | undefined;
 // Held only so onDidChangeActiveColorTheme can re-render this webview's html (see
 // refreshWebviewThemes) - resolveWebviewView otherwise never needs to be reached again after the
 // view is first created, unlike skeinPanel above (already held for reveal/dispose).
@@ -247,6 +253,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   }
 
   context.subscriptions.push(
+    vscode.window.registerCustomEditorProvider('dialog-ide.skeinEditor', new SkeinEditorProvider(), {
+      webviewOptions: { retainContextWhenHidden: true },
+      supportsMultipleEditorsPerDocument: false
+    }),
     vscode.commands.registerCommand('dialog-ide.openSkein', () => ensureSkeinPanel()),
     vscode.commands.registerCommand(
       'dialog-ide.runDefaultSkein',
@@ -1253,28 +1263,108 @@ async function handleCompileError(error: DialogCompileError): Promise<void> {
  * shows its panel rather than requiring a separate "Open Skein" afterwards.
  */
 function ensureSkeinPanel(): vscode.WebviewPanel {
-  if (skeinPanel) {
-    skeinPanel.reveal(vscode.ViewColumn.Beside);
+  // A custom-editor tab belongs to one specific file, so it can only be reused for that file's own
+  // session. If a different session is starting, fall through and replace it with a plain panel
+  // (adoptSkeinPanel disposes the old tab) rather than retitling a tab that VS Code ties to
+  // another document.
+  const reusable =
+    skeinPanel && (skeinPanelFile === undefined || activeSessionId === undefined || activeSessionId === skeinPanelFile);
+  if (skeinPanel && reusable) {
+    // A custom editor is revealed in whatever column the user put it in; only a plain panel is
+    // pushed Beside.
+    skeinPanel.reveal(skeinPanelFile === undefined ? vscode.ViewColumn.Beside : undefined);
     return skeinPanel;
   }
 
-  skeinPanel = vscode.window.createWebviewPanel(
+  const panel = vscode.window.createWebviewPanel(
     'dialogIdeSkein',
     panelTitle(currentSessionDisplay()),
     vscode.ViewColumn.Beside,
     { enableScripts: true, retainContextWhenHidden: true }
   );
+  adoptSkeinPanel(panel, undefined);
+  return panel;
+}
 
-  skeinPanel.webview.html = getWebviewHtml(currentSessionDisplay());
+/**
+ * Makes `panel` the one Skein panel: renders it, and closing it stops the session (discarding
+ * unsaved changes, see stopActiveSession). Shared by ensureSkeinPanel (a plain panel, boundFile
+ * undefined) and SkeinEditorProvider (a custom-editor tab for `boundFile`). Any previous panel is
+ * disposed - its own onDidDispose handler is a no-op once it's no longer skeinPanel, so replacing a
+ * panel never stops the session that's about to run in the new one.
+ */
+function adoptSkeinPanel(panel: vscode.WebviewPanel, boundFile: string | undefined): void {
+  const previous = skeinPanel;
+  skeinPanel = panel;
+  skeinPanelFile = boundFile;
 
-  skeinPanel.onDidDispose(() => {
+  panel.webview.html = getWebviewHtml(currentSessionDisplay());
+  panel.onDidDispose(() => {
+    if (skeinPanel !== panel) {
+      return;
+    }
     skeinPanel = undefined;
+    skeinPanelFile = undefined;
     stopActiveSession().catch((error) => {
       vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
     });
   });
 
-  return skeinPanel;
+  if (previous && previous !== panel) {
+    previous.dispose();
+  }
+}
+
+/**
+ * "Open With... > Dialog IDE Skein" on a .skein file (package.json's contributes.customEditors,
+ * priority "option" - the plain text editor stays the default for double-click, see #17). The
+ * editor tab VS Code hands us becomes the Skein panel for that file's session, in place of the
+ * panel ensureSkeinPanel would otherwise create. Deliberately read-only in VS Code's terms: save,
+ * dirty state and the close prompt still work exactly as for a plain panel (explicit Save in the
+ * navbar/command, closing discards) - see #4 for moving those into the custom editor model.
+ * The one-session-at-a-time rule is unchanged: opening another file asks to stop the running one.
+ */
+class SkeinEditorProvider implements vscode.CustomReadonlyEditorProvider {
+  public openCustomDocument(uri: vscode.Uri): vscode.CustomDocument {
+    return { uri, dispose: () => undefined };
+  }
+
+  public resolveCustomEditor(document: vscode.CustomDocument, webviewPanel: vscode.WebviewPanel): void {
+    webviewPanel.webview.options = { enableScripts: true };
+    // Not awaited: starting a session (compile + replay) can take a while, and VS Code shows the
+    // tab as loading until this returns. The webview shows the "no session" page until the
+    // session's own setActiveSession re-renders it.
+    openSkeinInEditor(document.uri, webviewPanel).catch((error) => {
+      vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+    });
+  }
+}
+
+async function openSkeinInEditor(uri: vscode.Uri, panel: vscode.WebviewPanel): Promise<void> {
+  let sessionId: string;
+  let projectRoot: string;
+  try {
+    projectRoot = resolveProjectRoot(getWorkspaceRoot());
+    sessionId = sessionIdFromSkeinPath(projectRoot, uri.fsPath);
+  } catch (error) {
+    // Not a file this extension can run (outside the project root) - nothing to show in the tab.
+    panel.dispose();
+    throw error;
+  }
+
+  if (activeSession && activeSessionId === sessionId) {
+    // Already running this very file (e.g. started by "Run Skein..." into a plain panel): the
+    // editor tab just takes over as its panel.
+    adoptSkeinPanel(panel, sessionId);
+    return;
+  }
+
+  if (!(await confirmStopIfRunning())) {
+    panel.dispose();
+    return;
+  }
+  adoptSkeinPanel(panel, sessionId);
+  await loadAndActivateSession(projectRoot, sessionId, 'Running');
 }
 
 function refreshStatusBar(): void {
@@ -1298,7 +1388,10 @@ function refreshSkeinPanel(): void {
     return;
   }
   const display = currentSessionDisplay();
-  skeinPanel.title = panelTitle(display);
+  // A custom-editor tab keeps VS Code's own title for its document (see skeinPanelFile).
+  if (skeinPanelFile === undefined) {
+    skeinPanel.title = panelTitle(display);
+  }
   skeinPanel.webview.html = getWebviewHtml(display);
 }
 
