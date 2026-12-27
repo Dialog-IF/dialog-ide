@@ -51,6 +51,7 @@ import {
   isDialogcAvailable,
   isValidSessionId,
   listSkeinFiles,
+  sessionIdFromSkeinPath,
   parseSeed,
   randomSeed,
   resolveProjectRoot,
@@ -256,6 +257,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       withErrorHandling(() => runSkeinPicker(resolveProjectRoot(getWorkspaceRoot())))
     ),
     vscode.commands.registerCommand(
+      'dialog-ide.runSkeinFile',
+      withErrorHandling((uri?: vscode.Uri) => runSkeinFile(resolveProjectRoot(getWorkspaceRoot()), uri))
+    ),
+    vscode.commands.registerCommand(
       'dialog-ide.newSkein',
       withErrorHandling(() => newSkeinSession(resolveProjectRoot(getWorkspaceRoot())))
     ),
@@ -369,6 +374,19 @@ async function runSkeinPicker(projectRoot: string): Promise<void> {
   }
 
   await runLoadedSession(projectRoot, toSessionId(picked));
+}
+
+/**
+ * "Run Skein" from a `.skein` file's Explorer context menu or editor title button - the file was
+ * already picked, so skip the QuickPick. Falls back to the active editor's file if invoked
+ * without a URI (e.g. via a keybinding).
+ */
+async function runSkeinFile(projectRoot: string, uri?: vscode.Uri): Promise<void> {
+  const filePath = uri?.fsPath ?? vscode.window.activeTextEditor?.document.uri.fsPath;
+  if (!filePath) {
+    throw new Error('Select a .skein file to run.');
+  }
+  await runLoadedSession(projectRoot, sessionIdFromSkeinPath(projectRoot, filePath));
 }
 
 async function runLoadedSession(projectRoot: string, sessionId: string): Promise<void> {

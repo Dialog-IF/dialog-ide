@@ -13,6 +13,7 @@ import {
   randomSeed,
   resolveProjectRoot,
   sessionConfigFromTree,
+  sessionIdFromSkeinPath,
   toSessionId,
   listSkeinFiles
 } from './session-runner';
@@ -145,6 +146,26 @@ describe('testTerminalShellArgs', () => {
 describe('DEFAULT_SESSION_ID', () => {
   it('is "default", matching dialog-tool\'s default.skein convention', () => {
     expect(DEFAULT_SESSION_ID).toBe('default');
+  });
+});
+
+describe('sessionIdFromSkeinPath', () => {
+  it('returns the id for a .skein file directly in the project root', () => {
+    expect(sessionIdFromSkeinPath('/tmp/proj', '/tmp/proj/default.skein')).toBe('default');
+    expect(sessionIdFromSkeinPath('/tmp/proj/', '/tmp/proj/my game.skein')).toBe('my game');
+  });
+
+  it('rejects a file that is not a .skein file', () => {
+    expect(() => sessionIdFromSkeinPath('/tmp/proj', '/tmp/proj/notes.txt')).toThrow(SessionRunnerError);
+  });
+
+  it('rejects a .skein file in a subfolder or outside the project root', () => {
+    expect(() => sessionIdFromSkeinPath('/tmp/proj', '/tmp/proj/sub/a.skein')).toThrow('not in the project root');
+    expect(() => sessionIdFromSkeinPath('/tmp/proj', '/tmp/other/a.skein')).toThrow(SessionRunnerError);
+  });
+
+  it('rejects a path whose name is only the extension', () => {
+    expect(() => sessionIdFromSkeinPath('/tmp/proj', '/tmp/proj/.skein')).toThrow(SessionRunnerError);
   });
 });
 

@@ -5,6 +5,7 @@
  */
 
 import { execFile } from 'child_process';
+import * as path from 'path';
 import { promisify } from 'util';
 import {
   EngineType,
@@ -68,6 +69,29 @@ export function sessionConfigFromTree(
   patchSourcePath?: string
 ): SessionConfig {
   return { engine: tree.getEngine(), seed: tree.getSeed(), projectRoot, bundledBinDir, patchSourcePath };
+}
+
+/**
+ * Maps a clicked `.skein` file's path (Explorer / editor title menus) to its session id.
+ * PersistenceManager only reads and writes `<projectRoot>/<id>.skein`, so a file anywhere else
+ * (a subfolder, or outside the project) can't be run as a session - fail with a clear message
+ * rather than silently loading or creating a different file.
+ */
+export function sessionIdFromSkeinPath(projectRoot: string, filePath: string): string {
+  const resolved = path.resolve(filePath);
+  if (path.extname(resolved) !== '.skein') {
+    throw new SessionRunnerError(`"${path.basename(resolved)}" is not a .skein file.`);
+  }
+  if (path.dirname(resolved) !== path.resolve(projectRoot)) {
+    throw new SessionRunnerError(
+      `"${path.basename(resolved)}" is not in the project root (${projectRoot}) - Dialog IDE only runs .skein files located there.`
+    );
+  }
+  const id = toSessionId(path.basename(resolved));
+  if (!isValidSessionId(id)) {
+    throw new SessionRunnerError(`"${path.basename(resolved)}" is not a valid skein file name.`);
+  }
+  return id;
 }
 
 export async function listSkeinFiles(projectRoot: string): Promise<string[]> {
