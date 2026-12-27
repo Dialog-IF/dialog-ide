@@ -25,6 +25,10 @@ and a file name — the name defaults to `default.skein`. Then starts the sessio
 | *Dialog IDE: Run Skein...*
 | Lets you pick from every `.skein` file in the project.
 
+| *Dialog IDE: Run This Skein*
+| Starts a session from one specific `.skein` file, with no picker. Right-click the file in the
+Explorer, or use the play button in the editor title bar when the file is open as text.
+
 | *Dialog IDE: Open Skein*
 | Brings the panel for the running session back into view.
 

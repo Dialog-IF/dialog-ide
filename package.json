@@ -1,7 +1,7 @@
 {
   "name": "dialog-ide",
   "displayName": "Dialog IDE",
-  "version": "0.6.1",
+  "version": "0.7.0",
   "description": "VS Code extension for creating interactive fiction using the Dialog programming language",
   "publisher": "hlship",
   "icon": "media/icon.png",
@@ -60,6 +60,11 @@
         "title": "Dialog IDE: Run Skein..."
       },
       {
+        "command": "dialog-ide.runSkeinFile",
+        "title": "Dialog IDE: Run This Skein",
+        "icon": "$(play)"
+      },
+      {
         "command": "dialog-ide.newSkein",
         "title": "Dialog IDE: New Skein..."
       },
@@ -114,6 +119,24 @@
           "command": "dialog-ide.addFeelie",
           "when": "!explorerResourceIsFolder && resourceExtname != '.dg'",
           "group": "dialog-ide@1"
+        },
+        {
+          "command": "dialog-ide.runSkeinFile",
+          "when": "resourceExtname == .skein",
+          "group": "dialog-ide@1"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "dialog-ide.runSkeinFile",
+          "when": "resourceExtname == .skein",
+          "group": "navigation"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "dialog-ide.runSkeinFile",
+          "when": "resourceExtname == .skein"
         }
       ]
     },
