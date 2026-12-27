@@ -6,7 +6,7 @@
  *
  * Skips itself (rather than failing) when this repo's bin/ hasn't been staged locally for the
  * current platform/arch, which is the normal case for ordinary development and CI - see
- * CLAUDE.md's Packaging section.
+ * AGENTS.md's Packaging section.
  */
 
 import * as path from 'path';

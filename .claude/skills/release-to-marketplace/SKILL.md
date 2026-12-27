@@ -46,7 +46,7 @@ publish the way there used to be.
   happens only in step 6, for the *next* cycle).
 - `*.vsix` is gitignored - the release workflow builds its own on the runner; nothing to clean up
   locally.
-- `package.json`'s `files` allowlist is an explicit, manually-maintained list (see CLAUDE.md's
+- `package.json`'s `files` allowlist is an explicit, manually-maintained list (see AGENTS.md's
   Packaging section) - a new static asset or dependency not added there silently won't ship. Worth
   a local `npx vsce ls` sanity check in step 3 if this release touched that list, since a bad
   entry would otherwise only surface as a failed (or worse, wrongly-succeeded) Marketplace publish

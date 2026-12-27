@@ -8,7 +8,7 @@ import { Marker, ALL_MARKERS } from '../tree';
 
 export { ALL_MARKERS };
 
-// Tailwind's build:css scans literal class-name text in source (see CLAUDE.md) - these must be
+// Tailwind's build:css scans literal class-name text in source (see AGENTS.md) - these must be
 // hardcoded strings, not built via `bg-${color}-500` interpolation, or the scanner drops them.
 // Plain Tailwind palette colors, not daisyUI's semantic bg-error/bg-warning/bg-success tokens -
 // those already mean knot *status* (tree-pane.ts's nodeColorClass), an unrelated concept.

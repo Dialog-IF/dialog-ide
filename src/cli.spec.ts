@@ -5,7 +5,7 @@
  * module jest.mock can't intercept the internal call - registerXCommand's action handler calls
  * its co-located function directly, not through the mock's replaced export. `test`/`run-skein`'s
  * own flag wiring is equivalent in shape (same commander .option()/.argument() machinery) and is
- * exercised end-to-end by manual smoke testing (see CLAUDE.md) plus their own *.spec.ts files
+ * exercised end-to-end by manual smoke testing (see AGENTS.md) plus their own *.spec.ts files
  * asserting the pure functions' behavior given an options object.
  */
 

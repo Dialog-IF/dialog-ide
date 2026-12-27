@@ -43,12 +43,12 @@ export interface ServiceConfig {
    *  extension.ts uses this to reveal/focus the native Trace panel view, since VS Code doesn't
    *  auto-show a newly contributed panel-area view on its own; the user otherwise has to find it
    *  manually via the panel's own "Views" menu once, the first time. This class has no vscode
-   *  API access itself (see CLAUDE.md's engine/IDE-integration split), hence the callback. */
+   *  API access itself (see AGENTS.md's engine/IDE-integration split), hence the callback. */
   onTraceRequested?: () => void;
   /** Called whenever an action against the active session fails with a DialogCompileError (a
    *  replay/restart hit a source error - see session.ts's DialogCompileError throw sites) -
    *  extension.ts uses this to open the offending file and annotate the error there. This class
-   *  has no vscode API access itself (see CLAUDE.md's engine/IDE-integration split), hence the
+   *  has no vscode API access itself (see AGENTS.md's engine/IDE-integration split), hence the
    *  callback. */
   onCompileError?: (error: DialogCompileError) => void;
   /** True when the UI is served to a plain browser by `dgbuild new-skein`/`open-skein` rather than

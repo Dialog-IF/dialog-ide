@@ -1,4 +1,4 @@
-# Dialoged IDE Project Guide for Claude Code
+# Dialoged IDE Project Guide for Coding Agents
 
 ## Codebase Overview
 
