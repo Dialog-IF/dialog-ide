@@ -154,6 +154,9 @@ image::knot-menu-open.png["the actions menu open on a knot in the transcript"]
 
 From left to right, the navbar holds:
 
+* *Navigation graph toggle* — the sidebar icon at the far left. It shows or hides the nav graph so
+the transcript can use the full width; the button is highlighted while the graph is shown. The
+choice is remembered, and hiding the graph changes nothing about the skein itself.
 * *Status counts* — a green *ok* count, and clickable yellow *new* and red *error* counts. Clicking
 *new* or *error* jumps to the next knot of that status anywhere in the tree, cycling round with
 wraparound and remembering where it left off for each status.

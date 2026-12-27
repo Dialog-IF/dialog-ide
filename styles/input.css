@@ -183,6 +183,32 @@ html {
   -webkit-mask-image: url('/icons/magnifying-glass-solid.svg');
 }
 
+.icon-sidebar {
+  mask-image: url('/icons/sidebar-solid.svg');
+  -webkit-mask-image: url('/icons/sidebar-solid.svg');
+}
+
+/* Navigation-pane toggle (render.ts's #nav-pane-toggle, main.js's sk.toggleNavPane): the one
+   data-nav-hidden attribute on <html> - which no SSE patch ever touches, unlike anything inside
+   #skein-app - hides the pane, and styles the button to match. Shown = the button looks "on"
+   (primary, like the Dynamic State toggle when active); hidden = the same faint tint as the other
+   inactive toolbar buttons. Unlayered, so these beat daisyUI's layered .btn variables regardless of
+   specificity. */
+html[data-nav-hidden] #tree-pane-outer {
+  display: none;
+}
+#nav-pane-toggle {
+  --btn-bg: color-mix(in srgb, var(--color-base-content) 10%, transparent);
+  --btn-fg: var(--color-base-content);
+  --btn-border: transparent;
+  --btn-shadow: none;
+}
+html:not([data-nav-hidden]) #nav-pane-toggle {
+  --btn-bg: var(--color-primary);
+  --btn-fg: var(--color-primary-content);
+  --btn-border: var(--color-primary);
+}
+
 /* Search field: expand to overlay right toolbar buttons when focused */
 .search-expand-label {
   transition: min-width 150ms ease;

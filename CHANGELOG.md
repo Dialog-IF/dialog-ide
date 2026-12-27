@@ -2,6 +2,7 @@
 
 ## 0.7.0 - Unreleased
 
+- Add a navbar button to show/hide the navigation graph (remembered across reloads)
 - Add "Run This Skein" to a `.skein` file's Explorer right-click menu and editor title bar
 - Skeins now open as real editor tabs (also via "Open With... > Dialog IDE Skein"): unsaved changes show a dot on the tab, ⌘S saves, closing asks Save / Don't Save / Cancel, and unsaved changes survive quitting VS Code
 - "Stop Skein" now closes the skein's tab; switching skeins only asks first if there are unsaved changes

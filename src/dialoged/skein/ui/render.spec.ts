@@ -133,6 +133,22 @@ describe('renderNavbar', () => {
     expect(html).toContain('icon-save');
   });
 
+  // The show/hide state is deliberately not rendered server-side: it's a client-only preference kept
+  // on <html> (main.js's sk.toggleNavPane), because every SSE patch re-renders what's inside
+  // #skein-app. So the navbar always renders the same button, and the page's own CSS reacts to it.
+  it('has a client-side toggle for the navigation graph that preserves its own aria-pressed across patches', () => {
+    const tree = SkeinTree.newTree('dgdebug', 1);
+    const html = renderNavbar(INFO, tree);
+    expect(html).toContain('id="nav-pane-toggle"');
+    expect(html).toContain(`data-on:click="sk.toggleNavPane()"`);
+    expect(html).toContain(`data-init="sk.syncNavPane()"`);
+    expect(html).toContain('data-preserve-attr="aria-pressed"');
+    expect(html).toContain('icon-sidebar');
+    // Client-only: nothing is posted to the server.
+    const button = html.match(/<button type="button" id="nav-pane-toggle"[^]*?<\/button>/)![0];
+    expect(button).not.toContain('@post');
+  });
+
   it('wires the dynamic-state toggle to its own route, reflecting showDynamicState in aria-pressed and styling', () => {
     const tree = SkeinTree.newTree('dgdebug', 1);
     const off = renderNavbar(INFO, tree, false);
@@ -171,7 +187,11 @@ describe('renderNavbar', () => {
   it('renders no marker filter button as active when no filter is set', () => {
     const tree = SkeinTree.newTree('dgdebug', 1);
     const html = renderNavbar(INFO, tree);
-    expect(html).not.toContain('aria-pressed="true"');
+    const buttons = html.match(/<button type="button" class="btn btn-sm btn-square join-item[^]*?<\/button>/g) ?? [];
+    expect(buttons).toHaveLength(4);
+    for (const button of buttons) {
+      expect(button).toContain('aria-pressed="false"');
+    }
   });
 
   it('omits the Quit button and dirty markers unless standalone (the extension case)', () => {
