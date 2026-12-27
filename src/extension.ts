@@ -90,8 +90,12 @@ let activeProjectRoot: string | undefined;
 let activeSavedContent: string | undefined;
 // True once VS Code has been told (SkeinEditorProvider.markDirty) that the active session's
 // document is dirty - VS Code can't be told it's clean again except by a real save/revert, so
-// this resets only in saveSkeinDocument/revertSkeinDocument/stopActiveSession.
+// this resets in saveSkeinDocument (including the no-op save noteSessionChanged runs after an undo
+// back to the saved state), revertSkeinDocument, and stopActiveSession.
 let activeDirtyNotified = false;
+// True while noteSessionChanged's "mark the tab clean" Save is running, so the change events it
+// can cause don't start another one.
+let markCleanInFlight = false;
 
 // Set just before saveSkeinDocument writes the .skein file, so its own change doesn't re-trigger
 // handleSkeinFileChangedOnDisk's reload prompt - see saveSkeinDocument's comment.
@@ -740,20 +744,40 @@ function isActiveSessionDirty(): boolean {
 }
 
 /**
- * Called on every change to the running session (and when its tab attaches): tells VS Code the
- * document is dirty the first time the session differs from the file. VS Code has no "now clean
- * again" notification short of a save/revert, so undoing back to the saved state stays dirty.
+ * Called on every change to the running session (and when its tab attaches): keeps VS Code's idea
+ * of whether the document is dirty in step with whether the session differs from the file.
+ *
+ * Going dirty is a content-change event. Going clean again - undoing back to the saved state - has
+ * no event; VS Code only clears its dirty flag through a save or revert. So when the session is
+ * back to exactly the saved content, run Save on the tab: saveSkeinDocument sees there's nothing to
+ * write, skips the disk write entirely, and just lets VS Code mark the tab clean.
  */
 function noteSessionChanged(): void {
-  if (activeDirtyNotified || !activeSession || !activeSessionId) {
+  if (!activeSession || !activeSessionId) {
     return;
   }
   const editor = skeinEditors.get(activeSessionId);
-  if (!editor || !isActiveSessionDirty()) {
+  if (!editor) {
     return;
   }
-  activeDirtyNotified = true;
-  skeinEditorProvider.markDirty(editor.document);
+
+  const dirty = isActiveSessionDirty();
+  if (dirty && !activeDirtyNotified) {
+    activeDirtyNotified = true;
+    skeinEditorProvider.markDirty(editor.document);
+  } else if (!dirty && activeDirtyNotified && !markCleanInFlight && editor.panel.active && activeProjectRoot) {
+    // Only when the user is actually in this tab (panel.active): the Save command acts on the
+    // active editor, and flipping some other editor's dirty state would be worse than leaving
+    // this one's dot until they come back and change something.
+    markCleanInFlight = true;
+    const sessionId = activeSessionId;
+    vscode.commands
+      .executeCommand('workbench.action.files.save')
+      .then(undefined, (error) => console.error(`Failed to mark ${sessionId}.skein clean:`, error))
+      .then(() => {
+        markCleanInFlight = false;
+      });
+  }
 }
 
 /**
@@ -768,14 +792,19 @@ async function saveSkeinDocument(document: SkeinDocument, destination: vscode.Ur
   const tree = activeSession.getTree();
   const content = serializeTree(tree);
 
-  // Our own write is about to trigger the .skein file watcher - suppress the "changed on disk"
-  // reload prompt for a moment so it doesn't fire on a save the user just made themselves.
-  suppressReloadPromptUntil = Date.now() + 2000;
   if (destination.fsPath === document.uri.fsPath) {
-    await new PersistenceManager(activeProjectRoot).saveSession(tree, document.sessionId);
-    activeSavedContent = content;
+    // Nothing differs from the file (e.g. the tab is only being marked clean after an undo - see
+    // noteSessionChanged): don't rewrite it, just say it's saved.
+    if (content !== activeSavedContent) {
+      // Our own write is about to trigger the .skein file watcher - suppress the "changed on disk"
+      // reload prompt for a moment so it doesn't fire on a save the user just made themselves.
+      suppressReloadPromptUntil = Date.now() + 2000;
+      await new PersistenceManager(activeProjectRoot).saveSession(tree, document.sessionId);
+      activeSavedContent = content;
+    }
     activeDirtyNotified = false;
   } else {
+    suppressReloadPromptUntil = Date.now() + 2000;
     await new PersistenceManager(path.dirname(destination.fsPath)).atomicWrite(destination.fsPath, content);
   }
 }
