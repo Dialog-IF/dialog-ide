@@ -214,11 +214,11 @@
     "@types/pngjs": "^6.0.5",
     "@types/vscode": "^1.85.0",
     "@types/yazl": "^3.3.1",
-    "@vscode/vsce": "^3.9.2",
+    "@vscode/vsce": "^4.1.1",
     "daisyui": "^5.7.16",
     "jest": "^30.4.2",
     "ts-jest": "^29.4.12",
-    "typescript": "^5.0.0"
+    "typescript": "^6.0.3"
   },
   "files": [
     "dist/**/*",
@@ -242,8 +242,8 @@
     "node_modules/commander/**/*"
   ],
   "dependencies": {
-    "commander": "^12.1.0",
-    "diff": "^9.0.0",
+    "commander": "^14.0.3",
+    "diff": "^10.0.1",
     "immutable": "^5.1.9",
     "jsonc-parser": "^3.3.1",
     "pngjs": "^7.0.0",

@@ -76,7 +76,7 @@ function preParse(lines: string[]): string[] {
       flush();
       prior = line.trim();
     } else {
-      const base = prior ?? '';
+      const base: string = prior ?? '';
       prior = base.endsWith('-') ? base + line : `${base}${base ? ' ' : ''}${line}`;
     }
   }
