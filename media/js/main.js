@@ -1006,6 +1006,40 @@ window.sk = {
     });
   },
 
+  // ---------------------------------------------------------------------------
+  // Navigation pane show/hide (the navbar's #nav-pane-toggle button, render.ts's renderNavbar).
+  //
+  // Purely a client-side view preference - like the pane's dragged width above, it's remembered in
+  // localStorage and never touches the session/server. The hidden state lives as a data-nav-hidden
+  // attribute on <html>, not on #tree-pane-outer or the button: every SSE patch re-renders (morphs)
+  // everything inside #skein-app, which would reset a class/attribute set on either of those back
+  // to its server-rendered default, but <html> sits outside #skein-app and is never patched.
+  // styles/input.css hides #tree-pane-outer, and styles the button as "pressed", off that one
+  // attribute, so there's no per-element state to keep in sync. (aria-pressed can't be done in CSS,
+  // so syncNavPane re-applies it whenever the button is (re)rendered - see its data-init.)
+  _NAV_PANE_HIDDEN_KEY: 'navPaneHidden',
+
+  applyNavPaneVisibility(hidden) {
+    document.documentElement.toggleAttribute('data-nav-hidden', hidden);
+    document.getElementById('nav-pane-toggle')?.setAttribute('aria-pressed', String(!hidden));
+  },
+
+  // The button's data-init: pull the stored preference onto a freshly rendered button (and onto
+  // <html>, for the very first render of the page).
+  syncNavPane() {
+    this.applyNavPaneVisibility(localStorage.getItem(this._NAV_PANE_HIDDEN_KEY) === '1');
+  },
+
+  toggleNavPane() {
+    const hidden = !document.documentElement.hasAttribute('data-nav-hidden');
+    localStorage.setItem(this._NAV_PANE_HIDDEN_KEY, hidden ? '1' : '0');
+    this.applyNavPaneVisibility(hidden);
+    // Showing it again: the graph's connector lines were last drawn against a zero-size pane (see
+    // initTreeGraph's ResizeObserver, which also catches this - redraw explicitly anyway so the
+    // lines are right on the very first frame it's visible).
+    if (!hidden) requestAnimationFrame(() => this.drawTreeArrows());
+  },
+
   // The search box's own ArrowUp/ArrowDown navigation (render.ts's renderSearchBox/
   // renderSearchResults - SEARCH_RESULT_KEYDOWN calls this from both the input and every result
   // button). Without this, ArrowDown/ArrowUp inside the results dropdown just did the browser's
@@ -1273,3 +1307,7 @@ document.addEventListener('keydown', (evt) => {
     }
   }
 });
+
+// Apply the remembered show/hide preference as early as this script runs, so a hidden pane doesn't
+// flash on every page load before the button's own data-init (sk.syncNavPane) gets to it.
+sk.syncNavPane();

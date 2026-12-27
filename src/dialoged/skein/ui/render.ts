@@ -565,6 +565,12 @@ export function renderNavbar(
   return `<nav class="bg-base-100 text-base-content border-base-200 divide-base-200 px-2 sm:px-4 py-2.5 w-full border-b shrink-0"
   data-spine-leaf-id="${spineLeafId}" data-dirty="${dirty}">
   <div class="w-full flex items-center gap-2">
+    <button type="button" id="nav-pane-toggle" class="btn btn-sm btn-square shrink-0"
+      aria-label="Navigation graph" aria-pressed="true" data-preserve-attr="aria-pressed"
+      data-init="sk.syncNavPane()" data-on:click="sk.toggleNavPane()"
+      title="Show or hide the navigation graph">
+      <div class="icon icon-sidebar" aria-hidden="true"></div>
+    </button>
     <div class="join shrink-0">
       <div class="bg-success text-success-content p-2 font-semibold rounded-l-lg" aria-label="${t.valid} ok knots">${t.valid}</div>
       <button type="button" class="bg-warning text-warning-content p-2 font-semibold disabled:opacity-100" aria-label="${t.new} new knots"
