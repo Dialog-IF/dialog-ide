@@ -6,7 +6,7 @@ description: Use when the user explicitly asks to release, cut a release, or pub
 # Release Dialog IDE
 
 Confirms the version and release notes for the current `package.json` version of Dialog IDE
-(publisher `hlship`, extension id `hlship.dialog-ide`), tags it, and pushes - that tag push is
+(publisher `dialog-if`, extension id `dialog-if.dialog-ide`), tags it, and pushes - that tag push is
 what actually ships it: `.github/workflows/release.yml` takes over from there (build/test gate,
 publish to the Marketplace for all four targets, create the GitHub Release). This skill's own job
 ends at "push the tag"; its last step (opening the next development cycle) runs after, once the
@@ -33,7 +33,7 @@ publish the way there used to be.
 ## Facts specific to this project (don't re-derive these)
 
 - **One-time setup, if not already done**: the workflow needs a `VSCE_PAT` repository secret (a
-  Marketplace personal access token for publisher `hlship`) - `Settings > Secrets and variables >
+  Marketplace personal access token for publisher `dialog-if`) - `Settings > Secrets and variables >
   Actions` on GitHub, or `gh secret set VSCE_PAT`. It also needs an `NPM_TOKEN` repository secret
   (an npm automation token, for the `npm publish` step) - same place, `gh secret set NPM_TOKEN`.
   If a release run fails with a publish auth error, that's almost certainly a missing/expired

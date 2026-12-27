@@ -3,12 +3,16 @@
   "displayName": "Dialog IDE",
   "version": "0.7.0",
   "description": "VS Code extension for creating interactive fiction using the Dialog programming language",
-  "publisher": "hlship",
+  "publisher": "dialog-if",
   "icon": "media/icon.png",
   "repository": {
     "type": "git",
-    "url": "https://github.com/hlship/dialog-ide.git"
+    "url": "https://github.com/Dialog-IF/dialog-ide.git"
   },
+  "bugs": {
+    "url": "https://github.com/Dialog-IF/dialog-ide/issues"
+  },
+  "homepage": "https://dialog-if.github.io/manual/dialog-ide/main/index.html",
   "engines": {
     "vscode": "^1.85.0"
   },

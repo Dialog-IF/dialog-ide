@@ -61,7 +61,7 @@ Produces a `.vsix` installable via `code --install-extension` or the Extensions 
 
 `dist/cli.js` (the `dgbuild` CLI, see "Key Files" above) is a second, separate distribution channel on top of the `.vsix`: `package.json`'s `bin` field points at it, and it's published to npm in addition to the VS Code Marketplace, so the same `files`-allowlist discipline this section describes now matters for two different registries, not just one.
 
-Published to the VS Code Marketplace as `hlship.dialog-ide`, and to npm as `dialog-ide` (for `dgbuild`). See the `release-to-marketplace` skill (`.claude/skills/release-to-marketplace/SKILL.md`) for confirming the version/release notes and pushing the release tag; `.github/workflows/release.yml`, triggered by that tag push, does the actual build/publish (all four `.vsix` targets plus `npm publish`, staging bundled binaries per target) and creates the GitHub Release.
+Published to the VS Code Marketplace as `dialog-if.dialog-ide` (earlier releases, up to 0.6.x, were under the personal `hlship` publisher; that listing is deprecated in favor of this one, and `activate()` refuses to run alongside it - see `PREVIOUS_EXTENSION_ID`), and to npm as `dialog-ide` (for `dgbuild`). See the `release-to-marketplace` skill (`.claude/skills/release-to-marketplace/SKILL.md`) for confirming the version/release notes and pushing the release tag; `.github/workflows/release.yml`, triggered by that tag push, does the actual build/publish (all four `.vsix` targets plus `npm publish`, staging bundled binaries per target) and creates the GitHub Release.
 
 ## Key Files
 

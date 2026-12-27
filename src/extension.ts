@@ -163,7 +163,41 @@ function engineUnavailableMessage(engine: EngineType): string {
   return `${command} was not found on PATH, in binDir, or bundled with this extension. Install the Dialog toolchain or set "binDir" in dialog.json.`;
 }
 
+/**
+ * Releases up to 0.6.x were published as `hlship.dialog-ide`; this extension is now
+ * `dialog-if.dialog-ide`, a different Marketplace identity, so VS Code treats it as a separate
+ * extension and doesn't replace the old one. The two contribute the very same commands, custom
+ * editor, languages and views, so running both fails on duplicate registrations (whichever
+ * activates second throws partway through activate()). Rather than half-activate, say so and stay
+ * inactive until the old one is uninstalled. (The Marketplace deprecation's "Migrate" button does
+ * exactly that uninstall-and-install for most users - this is the manual-install case.)
+ */
+const PREVIOUS_EXTENSION_ID = 'hlship.dialog-ide';
+
+function refuseToRunAlongsidePreviousExtension(): boolean {
+  if (!vscode.extensions.getExtension(PREVIOUS_EXTENSION_ID)) {
+    return false;
+  }
+  // Not awaited: the message stays up until dismissed, and activate() must return promptly.
+  vscode.window
+    .showErrorMessage(
+      `Dialog IDE has moved to a new publisher (dialog-if.dialog-ide), and the old "${PREVIOUS_EXTENSION_ID}" extension is still installed. ` +
+        'The two conflict, so this one stays inactive until you uninstall the old one, then reload the window.',
+      'Show Old Extension'
+    )
+    .then((choice) => {
+      if (choice === 'Show Old Extension') {
+        vscode.commands.executeCommand('workbench.extensions.search', `@id:${PREVIOUS_EXTENSION_ID}`);
+      }
+    });
+  return true;
+}
+
 export async function activate(context: vscode.ExtensionContext): Promise<void> {
+  if (refuseToRunAlongsidePreviousExtension()) {
+    return;
+  }
+
   bundledBinDir = resolveBundledBinDir(context.extensionPath);
   bundledLibraryDir = resolveBundledLibraryDir(context.extensionPath);
   patchSourcePath = path.join(context.extensionPath, 'resources', 'dfrotz-skein-patch.dg');
