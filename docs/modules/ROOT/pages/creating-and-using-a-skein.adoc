@@ -30,23 +30,32 @@ and a file name — the name defaults to `default.skein`. Then starts the sessio
 Explorer, or use the play button in the editor title bar when the file is open as text.
 
 | *Dialog IDE: Open Skein*
-| Brings the panel for the running session back into view.
+| Brings the tab for the running session back into view.
 
 | *Dialog IDE: Save Skein*
-| Writes the tree back to its `.skein` file. This is the only action that writes to disk.
+| Writes the tree back to its `.skein` file, the same as ⌘S in the Skein tab.
 
 | *Dialog IDE: Stop Skein*
-| Stops the running session. Stopping never saves.
+| Closes the running session's tab, which stops the session. If there are unsaved changes, VS Code
+asks first.
 |===
 
-You can also open a `.skein` file straight into the Skein: right-click it in the Explorer and choose
+Every one of these opens the skein in an editor tab, like any other file. You can also open a
+`.skein` file straight into the Skein yourself: right-click it in the Explorer and choose
 *Open With...* > *Dialog IDE Skein*, or use *View: Reopen Editor With...* when it is already open as
-text. The Skein replaces the text view in that tab, and the session starts. Plain double-click
-still opens the file as text. As with the panel, closing the tab stops the session without saving.
+text. Plain double-click still opens the file as text.
 
-Only one session runs at a time; starting another prompts you to stop the current one. The status
-bar shows the running session's file and engine, and clicking it opens the panel (or, when nothing
-is running, starts the default skein).
+The tab behaves like a text file's: a dot appears on it once the skein has changes that are not in
+the file (running a command, blessing, labelling, deleting a knot, and so on — merely clicking
+around the nav graph is not a change), ⌘S or the navbar's *Save* button writes the file, and closing
+the tab with unsaved changes asks whether to *Save*, *Don't Save*, or *Cancel* — Cancel leaves the
+tab, and the session, open. Closing the tab stops the session. If VS Code quits with unsaved
+changes, it keeps them and brings them back the next time you open that skein.
+
+Only one session runs at a time. Starting a different skein stops the running one and closes its
+tab; if that skein has unsaved changes you are asked whether to save them first. The status bar
+shows the running session's file and engine, and clicking it brings the tab forward (or, when
+nothing is running, starts the default skein).
 
 `default.skein` is the file the extension reaches for by default. It is the name *New Skein...*
 suggests, the only file *Run Default Skein* will start, and the skein *Export Web Page* reads when
@@ -196,9 +205,10 @@ A `.skein` file is plain, line-oriented text at the project root, laid out to pr
 diffs. *Commit your skeins alongside your source.* They are as much a part of the project as the
 `.dg` files.
 
-Saving is explicit. Nothing else writes the `.skein` file — not stopping the session, not switching
-skeins, not closing the panel. If the file changes on disk while a session is open (a colleague's
-commit, a branch switch), the extension prompts you to reload it.
+Saving is explicit. Only *Save* (⌘S, the navbar button, or *Save* in the close prompt) writes the
+`.skein` file — stopping the session, switching skeins, and choosing *Don't Save* never do. If the
+file changes on disk while a session is open (a colleague's commit, a branch switch), the extension
+prompts you to reload it.
 
 == What's next
 

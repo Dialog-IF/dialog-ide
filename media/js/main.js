@@ -1154,7 +1154,7 @@ document.addEventListener('keydown', (evt) => {
   // land, so there's no when-clause that can catch this directly. Instead, relay it up via
   // postMessage; the shell re-dispatches a synthetic keydown on itself, which the bridge *can*
   // see and forward on to workbench.action.showCommands (bound in package.json's
-  // contributes.keybindings, scoped to activeWebviewPanelId == 'dialogIdeSkein'). Deliberately
+  // contributes.keybindings, scoped to activeCustomEditorId == 'dialog-ide.skeinEditor'). Deliberately
   // narrow (just this one combo) rather than relaying every unhandled key - the same modifier
   // combos without Shift (Cmd/Ctrl+A/C/V/X/Z) have native text-editing meaning in whatever's
   // focused, which relaying would break.

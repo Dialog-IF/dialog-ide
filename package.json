@@ -129,7 +129,7 @@
       "editor/title": [
         {
           "command": "dialog-ide.runSkeinFile",
-          "when": "resourceExtname == .skein",
+          "when": "resourceExtname == .skein && activeCustomEditorId != 'dialog-ide.skeinEditor'",
           "group": "navigation"
         }
       ],
@@ -186,12 +186,6 @@
       ]
     },
     "keybindings": [
-      {
-        "command": "workbench.action.showCommands",
-        "key": "ctrl+shift+a",
-        "mac": "cmd+shift+a",
-        "when": "activeWebviewPanelId == 'dialogIdeSkein'"
-      },
       {
         "command": "workbench.action.showCommands",
         "key": "ctrl+shift+a",
