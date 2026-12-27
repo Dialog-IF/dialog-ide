@@ -11,6 +11,16 @@ html {
   scrollbar-gutter: stable;
 }
 
+/* Tailwind's preflight sets `cursor: default` on every <button>, so any button that isn't a daisyUI
+   .btn (which restores the pointer itself) - the new/error count badges, search results, the knot
+   menu's items and color swatches - showed an arrow over something clickable. Restore the pointer
+   for everything that actually does something; a disabled button keeps the default cursor. */
+button:not(:disabled),
+[role="button"]:not([aria-disabled="true"]),
+summary {
+  cursor: pointer;
+}
+
 /* Icon classes using mask-image to inherit currentColor */
 .icon {
   display: inline-block;
