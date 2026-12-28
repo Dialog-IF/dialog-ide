@@ -165,7 +165,7 @@ function engineUnavailableMessage(engine: EngineType): string {
 
 /**
  * Releases up to 0.6.x were published as `hlship.dialog-ide`; this extension is now
- * `dialog-if.dialog-ide`, a different Marketplace identity, so VS Code treats it as a separate
+ * `dialog-if.dialog-vsc`, a different Marketplace identity, so VS Code treats it as a separate
  * extension and doesn't replace the old one. The two contribute the very same commands, custom
  * editor, languages and views, so running both fails on duplicate registrations (whichever
  * activates second throws partway through activate()). Rather than half-activate, say so and stay
@@ -181,7 +181,7 @@ function refuseToRunAlongsidePreviousExtension(): boolean {
   // Not awaited: the message stays up until dismissed, and activate() must return promptly.
   vscode.window
     .showErrorMessage(
-      `Dialog IDE has moved to a new publisher (dialog-if.dialog-ide), and the old "${PREVIOUS_EXTENSION_ID}" extension is still installed. ` +
+      `Dialog IDE has moved to a new publisher (dialog-if.dialog-vsc), and the old "${PREVIOUS_EXTENSION_ID}" extension is still installed. ` +
         'The two conflict, so this one stays inactive until you uninstall the old one, then reload the window.',
       'Show Old Extension'
     )

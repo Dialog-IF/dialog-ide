@@ -19,7 +19,7 @@ It covers installation, project setup (`dialog.json`), using the Skein, tracing 
 Search for **Dialog IDE** in the VS Code Extensions view and install it, or install from the command line:
 
 ```bash
-code --install-extension dialog-if.dialog-ide
+code --install-extension dialog-if.dialog-vsc
 ```
 
 The Dialog toolchain is bundled for Windows, Apple Silicon Macs, and Linux (x64). See the manual for requirements on other platforms.

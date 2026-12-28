@@ -14,4 +14,4 @@ node shoot.mjs --out /tmp/preview skein-panel-annotated
 ```
 
 Prerequisites, how it works, and troubleshooting are in
-[`.claude/skills/regenerate-doc-screenshots/SKILL.md`](../../.claude/skills/regenerate-doc-screenshots/SKILL.md).
+[`.eca/skills/regenerate-doc-screenshots/SKILL.md`](../../.eca/skills/regenerate-doc-screenshots/SKILL.md).

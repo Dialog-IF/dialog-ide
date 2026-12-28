@@ -7,7 +7,7 @@
 //   node shoot.mjs --group webview         regenerate one group (webview | vscode | browser)
 //   node shoot.mjs --out /tmp/x            write somewhere else (to preview without touching the docs)
 //
-// See ../../.claude/skills/regenerate-doc-screenshots/SKILL.md for prerequisites and gotchas.
+// See ../../.eca/skills/regenerate-doc-screenshots/SKILL.md for prerequisites and gotchas.
 import fs from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';

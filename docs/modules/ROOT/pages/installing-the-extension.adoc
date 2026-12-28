@@ -9,7 +9,7 @@ working.
 
 . Open the Extensions view with kbd:[Cmd+Shift+X] / kbd:[Ctrl+Shift+X].
 . Search for *Dialog IDE*. The entry you want is published by `dialog-if`; its marketplace identifier
-is `dialog-if.dialog-ide`.
+is `dialog-if.dialog-vsc`.
 . Click *Install*.
 
 image::marketplace-extension-page.png["the Dialog IDE marketplace page inside VS Code's Extensions view, Install button visible"]
@@ -30,12 +30,12 @@ xref:installing-vscode.adoc#the-code-command[the previous chapter]:
 
 [source,console]
 ----
-code --install-extension dialog-if.dialog-ide
+code --install-extension dialog-if.dialog-vsc
 ----
 
 On a machine with no marketplace access, or to install a pre-release build, use a `.vsix` file:
 open the *"..."* menu at the top of the Extensions view and choose *Install from VSIX...*, or run
-`code --install-extension dialog-ide-<version>.vsix`.
+`code --install-extension dialog-vsc-<version>.vsix`.
 
 == What the Dialog toolchain needs on your platform
 
