@@ -22,7 +22,7 @@
   ],
   "main": "./dist/extension.js",
   "bin": {
-    "dgbuild": "./dist/cli.js"
+    "dgbuild": "dist/cli.js"
   },
   "activationEvents": [],
   "contributes": {
