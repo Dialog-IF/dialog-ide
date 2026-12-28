@@ -1,5 +1,5 @@
 {
-  "name": "dialog-ide",
+  "name": "dialog-vsc",
   "displayName": "Dialog IDE",
   "version": "0.7.0",
   "description": "VS Code extension for creating interactive fiction using the Dialog programming language",

@@ -6,7 +6,7 @@ description: Use when the user explicitly asks to release, cut a release, or pub
 # Release Dialog IDE
 
 Confirms the version and release notes for the current `package.json` version of Dialog IDE
-(publisher `dialog-if`, extension id `dialog-if.dialog-ide`), tags it, and pushes - that tag push is
+(publisher `dialog-if`, extension id `dialog-if.dialog-vsc`), tags it, and pushes - that tag push is
 what actually ships it: `.github/workflows/release.yml` takes over from there (build/test gate,
 publish to the Marketplace for all four targets, create the GitHub Release). This skill's own job
 ends at "push the tag"; its last step (opening the next development cycle) runs after, once the
@@ -47,6 +47,10 @@ publish the way there used to be.
   `0.0.2` while the Marketplace still has `0.0.1` live. That means **the version to release is
   whatever's currently in `package.json`** - never bump the version as part of releasing (that
   happens only in step 6, for the *next* cycle).
+- `package.json`'s `name` is `dialog-vsc` (the Marketplace extension name; `dialog-ide` is taken by
+  the old `hlship.dialog-ide` listing and Marketplace names are unique across publishers). The npm
+  package stays `dialog-ide`: `release.yml` runs `npm pkg set name=dialog-ide` just before `npm
+  publish`. So `npm pack --dry-run` locally shows `dialog-vsc`; that's expected.
 - `*.vsix` is gitignored - the release workflow builds its own on the runner; nothing to clean up
   locally.
 - `package.json`'s `files` allowlist is an explicit, manually-maintained list (see AGENTS.md's

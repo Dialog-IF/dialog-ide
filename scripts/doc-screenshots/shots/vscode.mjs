@@ -79,7 +79,7 @@ export const shots = [
         await wb.page.keyboard.press('Meta+Shift+KeyX');
         await wb.page.waitForSelector('.extensions-viewlet');
         await wb.pause(1000);
-        await wb.page.keyboard.type('dialog-if.dialog-ide', { delay: 20 });
+        await wb.page.keyboard.type('dialog-if.dialog-vsc', { delay: 20 });
         const row = wb.page.locator('.extensions-viewlet .monaco-list-row', { hasText: 'Dialog IDE' }).first();
         await row.waitFor({ timeout: 30_000 });
         await row.click();
