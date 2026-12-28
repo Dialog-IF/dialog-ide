@@ -12,6 +12,11 @@ on:
 
 permissions:
   contents: write
+  # Lets `vsce publish --oidc` mint a GitHub OIDC token to exchange for a short-lived Marketplace
+  # credential (Marketplace Trusted Publishing) - replaces the retired Azure DevOps PAT. Needs a
+  # matching policy on the dialog-if publisher: owner Dialog-IF, repo dialog-ide, workflow
+  # release.yml.
+  id-token: write
 
 jobs:
   release:
@@ -30,7 +35,7 @@ jobs:
           cache: npm
           # registry-url makes `npm publish` below pick up NODE_AUTH_TOKEN automatically - needed
           # for the npm registry publish (dgbuild), a separate distribution channel from the
-          # VSCE_PAT-authenticated VS Code Marketplace publish below.
+          # OIDC-authenticated VS Code Marketplace publish below.
           registry-url: "https://registry.npmjs.org"
 
       - run: npm ci
@@ -47,12 +52,10 @@ jobs:
       # one platform's binaries, never a stale or mixed set left over from the previous target in
       # this loop.
       - name: Publish and package each bundled-binary target
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           for target in win32-x64 darwin-arm64 linux-x64; do
             node scripts/fetch-dialog-binaries.js --target "$target"
-            npx vsce publish --target "$target"
+            npx vsce publish --oidc --target "$target"
             npx vsce package --target "$target"
           done
 
@@ -61,11 +64,9 @@ jobs:
       # required here because bin/ is empty, and package.json's `files` allowlist still lists
       # bin/**/*.
       - name: Publish and package the universal build
-        env:
-          VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           node scripts/fetch-dialog-binaries.js --target none
-          npx vsce publish --allow-unused-files-pattern
+          npx vsce publish --oidc --allow-unused-files-pattern
           npx vsce package --allow-unused-files-pattern
 
       # Publishes dgbuild (dist/cli.js, via package.json's "bin") to npm - a separate registry

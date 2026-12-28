@@ -129,7 +129,7 @@ To run the extension itself, open the project in VS Code and press F5 to launch 
 
 CI runs `npm run build` and `npm test` on every pull request (`.github/workflows/test.yml`). The test suite (Jest) mocks the interpreter process almost everywhere; the couple of spec files that spawn a real `dgdebug` (`dgdebug-integration.spec.ts`, `session-runner.spec.ts`) skip themselves automatically when it isn't installed, so no Dialog toolchain setup is needed to get a meaningful CI signal (verified: 675/681 pass with the toolchain fully hidden).
 
-Publishing to the Marketplace is `npx vsce publish` (or `publish patch`/`minor`), gated on a one-time `vsce login <publisher>` using an Azure DevOps PAT scoped to Marketplace: Manage.
+Publishing to the Marketplace is done by `.github/workflows/release.yml` on a `vX.Y.Z` tag push, using `vsce publish --oidc` (Marketplace Trusted Publishing, via a policy on the `dialog-if` publisher; no PAT is stored).
 
 ## Core Components
 
