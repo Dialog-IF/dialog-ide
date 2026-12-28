@@ -9,6 +9,13 @@ jest.mock('child_process', () => ({
   execFile: (...args: unknown[]) => mockExecFile(...(args as [string, string[], (error: Error | null) => void]))
 }));
 
+// Pin "no bundled binaries" so the spawned command is the bare `dgdebug` regardless of whether
+// this checkout happens to have a populated bin/<target>/ (scripts/fetch-dialog-binaries.js).
+jest.mock('../context', () => ({
+  ...jest.requireActual('../context'),
+  resolveCliBundledBinDir: () => undefined
+}));
+
 import * as path from 'path';
 import { runTestsCommand } from './test';
 
