@@ -27,6 +27,15 @@ Do not commit with out confirming with the user.
 
 Keep commit messages concise - a short summary line (and a brief body only if it adds real context), not an exhaustive bullet list of every change.
 
+## Pull Requests
+
+When creating a pull request, ensure that the current user is assigned as the owner.  
+
+Set the milestone of the PR.  
+
+Set the label of the PR for bug fixes (bug) or new features (enhancement) - leave blank for chores.
+
+
 ## Changelog
 
 When committing, ensure the changelog is up to date with the committed changes.
