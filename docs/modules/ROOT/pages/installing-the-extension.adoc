@@ -8,7 +8,7 @@ working.
 == Install from the Extensions view
 
 . Open the Extensions view with kbd:[Cmd+Shift+X] / kbd:[Ctrl+Shift+X].
-. Search for *Dialog IDE*. The entry you want is published by `dialog-if`; its marketplace identifier
+. Search for *Dialog IDE for VS Code*. The entry you want is published by `dialog-if`; its marketplace identifier
 is `dialog-if.dialog-vsc`.
 . Click *Install*.
 
