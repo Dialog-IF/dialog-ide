@@ -25,8 +25,20 @@ jobs:
       # anything ts-jest's own per-file type-checking below wouldn't (e.g. the Tailwind build).
       - run: npm run build
 
-      # A handful of specs (dgdebug-integration.spec.ts, session-runner.spec.ts) spawn the real
-      # dgdebug binary and self-skip (describe.skip/it.skip) when it isn't on PATH, which it isn't
-      # here - everything else runs for real against mocked process I/O. No Dialog toolchain
-      # installation needed for this to be a meaningful signal.
+      # Several specs (the *-integration specs, dialog-web-export.spec.ts, session-runner.spec.ts,
+      # ...) spawn the real Dialog toolchain and self-skip when a tool is missing, so stage it here
+      # - otherwise they'd silently skip. fetch-dialog-binaries.js puts dgdebug/dialogc/aambundle
+      # in bin/linux-x64/ (what bundled-binary-integration.spec.ts exercises) and the stdlib in
+      # bin/dialog-lib/; the bin dir also goes on PATH for the specs that only look there.
+      - run: node scripts/fetch-dialog-binaries.js --target linux-x64
+      - run: echo "$GITHUB_WORKSPACE/bin/linux-x64" >> "$GITHUB_PATH"
+
+      # dfrotz isn't bundled (see AGENTS.md "Known gaps"); Debian/Ubuntu's `frotz` package ships it
+      # in /usr/games, which isn't on PATH by default.
+      - run: sudo apt-get update && sudo apt-get install -y frotz
+      - run: echo "/usr/games" >> "$GITHUB_PATH"
+
+      # Fail loudly if the toolchain didn't land, instead of letting its specs skip again.
+      - run: dgdebug --version && dialogc --version && aambundle --version && dfrotz
+
       - run: npm test
