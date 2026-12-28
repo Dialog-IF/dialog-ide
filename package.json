@@ -1,7 +1,7 @@
 {
   "name": "dialog-vsc",
   "displayName": "Dialog IDE for VS Code",
-  "version": "0.7.0",
+  "version": "0.8.0",
   "description": "VS Code extension for creating interactive fiction using the Dialog programming language",
   "publisher": "dialog-if",
   "icon": "media/icon.png",
