@@ -36,12 +36,18 @@ publish the way there used to be.
   Azure DevOps PATs are retired, so there is no `VSCE_PAT`). The `dialog-if` publisher needs a
   policy (https://marketplace.visualstudio.com/manage > publisher > Trusted Publishing) for owner
   `Dialog-IF`, repository `dialog-ide`, workflow `release.yml`; the workflow has `id-token: write`
-  and runs `vsce publish --oidc`. The workflow also needs an `NPM_TOKEN` repository secret (an npm
-  automation token, for the `npm publish` step) - `Settings > Secrets and variables > Actions`, or
-  `gh secret set NPM_TOKEN` - and a `MANUAL_REBUILD_TOKEN` for the final manual-rebuild dispatch.
+  and runs `vsce publish --oidc --skip-duplicate`. The npm publish also uses Trusted Publishing: the
+  `dialog-ide` package on npmjs.com needs a trusted-publisher entry (GitHub Actions, owner
+  `Dialog-IF`, repository `dialog-ide`, workflow `release.yml`); there is no `NPM_TOKEN`. The final
+  manual-rebuild dispatch needs a `MANUAL_REBUILD_TOKEN` repository secret (`Settings > Secrets and
+  variables > Actions`, or `gh secret set MANUAL_REBUILD_TOKEN`).
   If a release run fails with a publish auth error, check which step failed: a Marketplace failure
-  means the Trusted Publishing policy is missing/mismatched; an npm or dispatch failure means an
-  expired secret. Tell the user to fix it; don't try to source or create credentials yourself.
+  means the Marketplace Trusted Publishing policy is missing/mismatched; an npm failure (a `404` on
+  the `PUT`) means the npm trusted-publisher entry is missing/mismatched; a dispatch failure means
+  an expired `MANUAL_REBUILD_TOKEN`. Tell the user to fix it; don't try to source or create
+  credentials yourself. Because the Marketplace publishes use `--skip-duplicate`, a failed run can
+  be fixed and re-run (`gh run rerun <id>`) without re-tagging, as long as the fix isn't in
+  `release.yml` itself - a workflow change needs the tag re-created on the fixed commit.
 - This project bumps `package.json`'s version and opens a new `CHANGELOG.md` heading *proactively*
   while work lands on `main`, ahead of actually releasing - e.g. `package.json` may already read
   `0.0.2` while the Marketplace still has `0.0.1` live. That means **the version to release is

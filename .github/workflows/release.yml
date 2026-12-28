@@ -33,9 +33,9 @@ jobs:
         with:
           node-version: 22
           cache: npm
-          # registry-url makes `npm publish` below pick up NODE_AUTH_TOKEN automatically - needed
-          # for the npm registry publish (dgbuild), a separate distribution channel from the
-          # OIDC-authenticated VS Code Marketplace publish below.
+          # registry-url points `npm publish` below at the npm registry (dgbuild), a separate
+          # distribution channel from the VS Code Marketplace publish below. Both authenticate
+          # with this job's OIDC token rather than a stored secret.
           registry-url: "https://registry.npmjs.org"
 
       - run: npm ci
@@ -51,11 +51,15 @@ jobs:
       # wipes and re-stages bin/ on every invocation, so publish and package always ship exactly
       # one platform's binaries, never a stale or mixed set left over from the previous target in
       # this loop.
+      #
+      # --skip-duplicate makes publish a no-op for a version the Marketplace already has, so a
+      # failed release run (e.g. at the npm step below) can simply be re-run: the .vsix files the
+      # GitHub Release needs still get built, without re-publishing.
       - name: Publish and package each bundled-binary target
         run: |
           for target in win32-x64 darwin-arm64 linux-x64; do
             node scripts/fetch-dialog-binaries.js --target "$target"
-            npx vsce publish --oidc --target "$target"
+            npx vsce publish --oidc --skip-duplicate --target "$target"
             npx vsce package --target "$target"
           done
 
@@ -66,7 +70,7 @@ jobs:
       - name: Publish and package the universal build
         run: |
           node scripts/fetch-dialog-binaries.js --target none
-          npx vsce publish --oidc --allow-unused-files-pattern
+          npx vsce publish --oidc --skip-duplicate --allow-unused-files-pattern
           npx vsce package --allow-unused-files-pattern
 
       # Publishes dgbuild (dist/cli.js, via package.json's "bin") to npm - a separate registry
@@ -81,10 +85,13 @@ jobs:
       # by the old hlship.dialog-ide listing, and Marketplace names are unique across publishers),
       # but the npm package has always been `dialog-ide`, so it's set back for this step only
       # (runner-local; never committed) to keep `npx -p dialog-ide dgbuild` working.
+      #
+      # Authenticates via npm Trusted Publishing (OIDC; needs the id-token: write permission
+      # above and a trusted-publisher entry for this repo/workflow on the dialog-ide package at
+      # npmjs.com) - no NPM_TOKEN. That needs npm >= 11.5.1, newer than the npm Node 22 ships.
       - name: Publish dgbuild to npm
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
+          npm install -g npm@latest
           npm pkg set name=dialog-ide
           npm publish
 
