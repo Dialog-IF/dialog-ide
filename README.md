@@ -16,7 +16,7 @@ It covers installation, project setup (`dialog.json`), using the Skein, tracing 
 
 ## Installing
 
-Search for **Dialog IDE** in the VS Code Extensions view and install it, or install from the command line:
+Search for **Dialog IDE for VS Code** in the VS Code Extensions view and install it, or install from the command line:
 
 ```bash
 code --install-extension dialog-if.dialog-vsc

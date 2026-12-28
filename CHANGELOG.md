@@ -2,7 +2,7 @@
 
 ## 0.7.0 - 27 Dec 2026
 
-- Dialog IDE is now published under the `dialog-if` Marketplace publisher: install `dialog-if.dialog-vsc`. The old `hlship.dialog-ide` listing is deprecated, and the two can't be installed together (this one will say so and stay inactive until the old one is uninstalled)
+- Dialog IDE is now published under the `dialog-if` Marketplace publisher: install `dialog-if.dialog-vsc` ("Dialog IDE for VS Code"). The old `hlship.dialog-ide` listing is deprecated, and the two can't be installed together (this one will say so and stay inactive until the old one is uninstalled)
 - Fix the mouse cursor staying an arrow over the new/error count badges, search results, and the knot menu's items and color swatches
 - Add a navbar button to show/hide the navigation graph (remembered across reloads)
 - Add "Run This Skein" to a `.skein` file's Explorer right-click menu and editor title bar
