@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.0 - Unreleased
+## 0.7.0 - 27 Dec 2026
 
 - Dialog IDE is now published under the `dialog-if` Marketplace publisher: install `dialog-if.dialog-ide`. The old `hlship.dialog-ide` listing is deprecated, and the two can't be installed together (this one will say so and stay inactive until the old one is uninstalled)
 - Fix the mouse cursor staying an arrow over the new/error count badges, search results, and the knot menu's items and color swatches
