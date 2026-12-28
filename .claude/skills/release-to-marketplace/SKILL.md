@@ -6,7 +6,7 @@ description: Use when the user explicitly asks to release, cut a release, or pub
 # Release Dialog IDE
 
 Confirms the version and release notes for the current `package.json` version of Dialog IDE
-(publisher `hlship`, extension id `hlship.dialog-ide`), tags it, and pushes - that tag push is
+(publisher `dialog-if`, extension id `dialog-if.dialog-ide`), tags it, and pushes - that tag push is
 what actually ships it: `.github/workflows/release.yml` takes over from there (build/test gate,
 publish to the Marketplace for all four targets, create the GitHub Release). This skill's own job
 ends at "push the tag"; its last step (opening the next development cycle) runs after, once the
@@ -21,7 +21,7 @@ approved.
   changelog date, tag, push. Nothing here talks to the Marketplace or GitHub Releases directly.
 - **`.github/workflows/release.yml` (triggered by the tag push)**: `npm run build` + `npm test` as
   a last gate, then for each of `win32-x64`/`darwin-arm64`/`linux-x64`/universal: fetch that
-  target's bundled binaries, `vsce publish`, `vsce package`. Then `npm publish` (dgbuild, to the
+  target's bundled binaries, `vsce publish --oidc`, `vsce package`. Then `npm publish` (dgbuild, to the
   npm registry - a separate channel from the Marketplace). Finally reads the annotated tag's own
   message back out as release notes and creates the GitHub Release with all four `.vsix`s
   attached. Watch it at `gh run list --workflow=release.yml` or the Actions tab.
@@ -32,13 +32,16 @@ publish the way there used to be.
 
 ## Facts specific to this project (don't re-derive these)
 
-- **One-time setup, if not already done**: the workflow needs a `VSCE_PAT` repository secret (a
-  Marketplace personal access token for publisher `hlship`) - `Settings > Secrets and variables >
-  Actions` on GitHub, or `gh secret set VSCE_PAT`. It also needs an `NPM_TOKEN` repository secret
-  (an npm automation token, for the `npm publish` step) - same place, `gh secret set NPM_TOKEN`.
-  If a release run fails with a publish auth error, that's almost certainly a missing/expired
-  secret (check which step failed to know which one) - tell the user to refresh it; don't try to
-  source or create a token yourself.
+- **One-time setup, if not already done**: Marketplace publishing uses Trusted Publishing (OIDC;
+  Azure DevOps PATs are retired, so there is no `VSCE_PAT`). The `dialog-if` publisher needs a
+  policy (https://marketplace.visualstudio.com/manage > publisher > Trusted Publishing) for owner
+  `Dialog-IF`, repository `dialog-ide`, workflow `release.yml`; the workflow has `id-token: write`
+  and runs `vsce publish --oidc`. The workflow also needs an `NPM_TOKEN` repository secret (an npm
+  automation token, for the `npm publish` step) - `Settings > Secrets and variables > Actions`, or
+  `gh secret set NPM_TOKEN` - and a `MANUAL_REBUILD_TOKEN` for the final manual-rebuild dispatch.
+  If a release run fails with a publish auth error, check which step failed: a Marketplace failure
+  means the Trusted Publishing policy is missing/mismatched; an npm or dispatch failure means an
+  expired secret. Tell the user to fix it; don't try to source or create credentials yourself.
 - This project bumps `package.json`'s version and opens a new `CHANGELOG.md` heading *proactively*
   while work lands on `main`, ahead of actually releasing - e.g. `package.json` may already read
   `0.0.2` while the Marketplace still has `0.0.1` live. That means **the version to release is

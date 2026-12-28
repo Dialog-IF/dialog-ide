@@ -26,7 +26,7 @@ set to `docs`:
 content:
   sources:
     # ...existing Dialog sources...
-    - url: https://github.com/hlship/dialog-ide.git
+    - url: https://github.com/Dialog-IF/dialog-ide.git
       branches: [main]        # or a release branch/tag once one exists
       start_path: docs
 ```

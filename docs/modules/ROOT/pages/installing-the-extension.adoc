@@ -8,14 +8,14 @@ working.
 == Install from the Extensions view
 
 . Open the Extensions view with kbd:[Cmd+Shift+X] / kbd:[Ctrl+Shift+X].
-. Search for *Dialog IDE*. The entry you want is published by `hlship`; its marketplace identifier
-is `hlship.dialog-ide`.
+. Search for *Dialog IDE*. The entry you want is published by `dialog-if`; its marketplace identifier
+is `dialog-if.dialog-ide`.
 . Click *Install*.
 
 image::marketplace-extension-page.png["the Dialog IDE marketplace page inside VS Code's Extensions view, Install button visible"]
 
 During or after installing you may see a note that the publisher is *not verified* — the wording is
-along the lines of "hlship is not a verified publisher" or "This publisher has not verified
+along the lines of "dialog-if is not a verified publisher" or "This publisher has not verified
 ownership of a domain". This refers only to domain verification, a marketplace feature Dialog IDE
 has not set up. It is not a security warning and it does not affect how the extension works.
 Continue with the installation.
@@ -30,7 +30,7 @@ xref:installing-vscode.adoc#the-code-command[the previous chapter]:
 
 [source,console]
 ----
-code --install-extension hlship.dialog-ide
+code --install-extension dialog-if.dialog-ide
 ----
 
 On a machine with no marketplace access, or to install a pre-release build, use a `.vsix` file:
