@@ -1,4 +1,4 @@
-> @dynamic
+ > @dynamic
 GLOBAL FLAGS
         (caught by shadows)                      off
         (sand-dancer is named)                   on (changed)

@@ -1,4 +1,4 @@
-> @dynamic
+ > @dynamic
 GLOBAL FLAGS
         (caught by shadows)                      off
         (radio kicked over)                      off
@@ -33,19 +33,16 @@ GLOBAL FLAGS
 
 PER-OBJECT FLAGS
         ($ is closed)                           
-                #drawer #dust-covered-window #glove-compartment #photo #wallet
-#pickup-truck #pane-of-cracked-glass #gas-can #tiny-frosted-window #cage
+                #drawer #dust-covered-window #glove-compartment #photo #wallet #pickup-truck #pane-of-cracked-glass #gas-can #tiny-frosted-window #cage
         ($ is locked)                           
                 #cage
         ($ is off)                              
                 #radio
         ($ is noted useful)                     
-                #duct-tape #canned-oranges #flashlight #gas-can #scent #blanket
-#strength
+                #duct-tape #canned-oranges #flashlight #gas-can #scent #blanket #strength
         ($ has spoken this tick)                
         ($ is handled)                          
-                #canned-oranges #flashlight #gas-can #scent #blanket #strength
-#emotional-baggage #wallet #lighter
+                #canned-oranges #flashlight #gas-can #scent #blanket #strength #emotional-baggage #wallet #lighter
         ($ is visited)                          
                 #crumbling-concrete #roof #storage-room #middle-of-nowhere
         ($ has completed)                       

@@ -30,182 +30,28 @@ export interface DynamicChanges {
   changed: Set<[string, string]>;
 }
 
-const SECTION_HEADER_RE = /^[A-Z \-]+$/;
+type Section = 'global-flags' | 'object-flags' | 'global-vars' | 'object-vars';
+
+const SECTION_BY_HEADER = new Map<string, Section>([
+  ['GLOBAL FLAGS', 'global-flags'],
+  ['PER-OBJECT FLAGS', 'object-flags'],
+  ['GLOBAL VARIABLES', 'global-vars'],
+  ['PER-OBJECT VARIABLES', 'object-vars']
+]);
+
+// "(pattern with $)   value" - a global flag/var line, pattern and value on one line.
 const FACT_VALUE_RE = /^(\(.+\))\s+(.*)$/;
+// "#object   value" - a per-object var line under its pattern.
 const OBJECT_VALUE_RE = /^(\S+)\s+(.+)$/;
 
 const PARENT_PATTERN = '($ has parent $)';
 const RELATION_PATTERN = '($ has relation $)';
 const LOCATION_PATTERN = '($ is $ $)';
 
-/**
- * A line ends a run of per-object flag/var values when it's missing (end of input), blank,
- * or the start of the next predicate pattern (which always begins with "(").
- */
-function isSoftEnd(line: string | undefined): boolean {
-  return line === undefined || line === '' || line.startsWith('(');
-}
-
-/**
- * Trims each line and glues word-wrapped continuation lines back onto the entry they wrapped
- * from. A line starting with two spaces begins a new entry (a predicate pattern, or a
- * whitespace-separated value line); a blank line or all-caps section header line stands
- * alone; anything else is a continuation of the previous entry - concatenated directly (no
- * inserted space) if the entry-so-far ends with a hyphen (a word broken across the wrap), or
- * with one inserted space otherwise (a value list wrapping mid-list).
- */
-function preParse(lines: string[]): string[] {
-  const result: string[] = [];
-  let prior: string | null = null;
-
-  const flush = () => {
-    if (prior !== null) {
-      result.push(prior);
-      prior = null;
-    }
-  };
-
-  for (const line of lines) {
-    if (line.trim() === '') {
-      flush();
-      result.push('');
-    } else if (SECTION_HEADER_RE.test(line)) {
-      flush();
-      result.push(line);
-    } else if (line.startsWith('  ')) {
-      flush();
-      prior = line.trim();
-    } else {
-      const base: string = prior ?? '';
-      prior = base.endsWith('-') ? base + line : `${base}${base ? ' ' : ''}${line}`;
-    }
-  }
-  flush();
-
-  return result;
-}
-
-interface RawSections {
-  globalFlags: Set<string>;
-  objectFlags: Record<string, string[]>;
-  globalVars: Record<string, string>;
-  objectVars: Record<string, Array<[string, string]>>;
-}
-
-/**
- * Walks the four @dynamic sections in order (GLOBAL FLAGS, PER-OBJECT FLAGS,
- * GLOBAL VARIABLES, PER-OBJECT VARIABLES) over pre-parsed lines. lines[0] must already be
- * inside GLOBAL FLAGS (i.e. the command echo and the "GLOBAL FLAGS" header itself have
- * already been dropped by the caller).
- */
-function parseSections(lines: string[]): RawSections {
-  const globalFlags = new Set<string>();
-  const objectFlags: Record<string, string[]> = {};
-  const globalVars: Record<string, string> = {};
-  const objectVars: Record<string, Array<[string, string]>> = {};
-
-  let i = 0;
-
-  while (i < lines.length && lines[i] !== 'PER-OBJECT FLAGS') {
-    const line = lines[i++];
-    if (line === '') continue;
-    const match = FACT_VALUE_RE.exec(line);
-    if (match && match[2].startsWith('on')) {
-      globalFlags.add(match[1]);
-    }
-  }
-  i++; // skip the 'PER-OBJECT FLAGS' header line
-
-  while (i < lines.length && lines[i] !== 'GLOBAL VARIABLES') {
-    const fact = lines[i++];
-    if (fact === '') continue;
-    if (!isSoftEnd(lines[i])) {
-      objectFlags[fact] = lines[i].trim().split(/\s+/);
-      i++;
-    }
-  }
-  i++; // skip the 'GLOBAL VARIABLES' header line
-
-  while (i < lines.length && lines[i] !== 'PER-OBJECT VARIABLES') {
-    const line = lines[i++];
-    if (line === '') continue;
-    const match = FACT_VALUE_RE.exec(line);
-    if (match && match[2] !== '<unset>') {
-      globalVars[match[1]] = match[2];
-    }
-  }
-  i++; // skip the 'PER-OBJECT VARIABLES' header line
-
-  while (i < lines.length) {
-    const fact = lines[i++];
-    if (fact === '') continue;
-    const values: Array<[string, string]> = [];
-    while (i < lines.length && !isSoftEnd(lines[i])) {
-      const match = OBJECT_VALUE_RE.exec(lines[i]);
-      if (match) {
-        values.push([match[1], match[2]]);
-      }
-      i++;
-    }
-    if (values.length > 0) {
-      objectVars[fact] = values;
-    }
-  }
-
-  return { globalFlags, objectFlags, globalVars, objectVars };
-}
-
-function flattenPred(patternName: string, value: string): string {
-  return patternName.replace('$', value);
-}
-
-function flattenPredMulti(patternName: string, ...values: string[]): string {
-  return values.reduce((acc, value) => flattenPred(acc, value), patternName);
-}
-
-/**
- * Turns the raw section data into the final flags/vars shape: object flags/vars get their
- * "$" placeholder(s) substituted with the actual object name(s)/value(s), and the
- * ($ has parent $) / ($ has relation $) per-object vars are merged into a synthetic
- * ($ is $ $) "location" predicate per object (relation defaults to "<unset>" when an object
- * has a parent but no recorded relation).
- */
-function flattenPredicates(sections: RawSections): DynamicState {
-  const { globalFlags, objectFlags, globalVars, objectVars } = sections;
-
-  const flags = new Set<string>(globalFlags);
-  for (const [pattern, objectNames] of Object.entries(objectFlags)) {
-    for (const objectName of objectNames) {
-      flags.add(flattenPred(pattern, objectName));
-    }
-  }
-
-  const vars: Record<string, string> = {};
-
-  for (const [pattern, value] of Object.entries(globalVars)) {
-    vars[pattern] = flattenPred(pattern, value);
-  }
-
-  for (const [pattern, pairs] of Object.entries(objectVars)) {
-    if (pattern === PARENT_PATTERN || pattern === RELATION_PATTERN) {
-      continue; // merged into the synthetic location predicate below instead
-    }
-    for (const [objectName, value] of pairs) {
-      vars[flattenPred(pattern, objectName)] = flattenPredMulti(pattern, objectName, value);
-    }
-  }
-
-  const relationByObject = new Map<string, string>();
-  for (const [objectName, relation] of objectVars[RELATION_PATTERN] ?? []) {
-    relationByObject.set(objectName, relation);
-  }
-  for (const [objectName, parent] of objectVars[PARENT_PATTERN] ?? []) {
-    const relation = relationByObject.get(objectName) ?? '<unset>';
-    vars[flattenPred(LOCATION_PATTERN, objectName)] =
-      flattenPredMulti(LOCATION_PATTERN, objectName, relation, parent);
-  }
-
-  return { flags, vars };
+/** Substitutes each value, in order, for the next "$" in the pattern. */
+function fill(pattern: string, ...values: string[]): string {
+  // A replacer function (not a string) so a "$&"-style sequence in a value is never interpreted.
+  return values.reduce((acc, value) => acc.replace('$', () => value), pattern);
 }
 
 /**
@@ -214,13 +60,95 @@ function flattenPredicates(sections: RawSections): DynamicState {
 export class DynamicProcessor {
   /**
    * Parse the captured response to the "@dynamic" command into a DynamicState.
+   *
+   * The response is four sections, each introduced by an all-caps header line (the leading
+   * "> @dynamic" command echo, before the first header, is ignored):
+   *
+   *   GLOBAL FLAGS          (pattern)  on|off [(changed)]
+   *   PER-OBJECT FLAGS      (pattern with $)            then one line of space-separated objects
+   *   GLOBAL VARIABLES      (pattern with $)  value
+   *   PER-OBJECT VARIABLES  (pattern with $)            then one "#object  value" line per object
+   *
+   * dgdebug is always launched with unlimited line width (process.ts's `--width -1`), so every
+   * entry is on exactly one line - there is no word-wrap to undo. A line starting with "(" is
+   * therefore always a pattern; anything else is a value line belonging to the most recent
+   * per-object pattern.
    */
   public parse(response: string): DynamicState {
-    const lines = stripAnsi(response).split('\n');
-    // The first line is the "> @dynamic" command echo, the second is the "GLOBAL FLAGS"
-    // section header - both dropped; the rest starts already inside GLOBAL FLAGS.
-    const preParsed = preParse(lines.slice(2));
-    return flattenPredicates(parseSections(preParsed));
+    const flags = new Set<string>();
+    const vars: Record<string, string> = {};
+    const parents: Array<[string, string]> = [];
+    const relations = new Map<string, string>();
+
+    let section: Section | null = null;
+    let pattern: string | null = null; // the per-object pattern whose value lines we're reading
+
+    for (const raw of stripAnsi(response).split('\n')) {
+      const line = raw.trim();
+      if (line === '') {
+        continue;
+      }
+
+      const header = SECTION_BY_HEADER.get(line);
+      if (header) {
+        section = header;
+        pattern = null;
+        continue;
+      }
+      if (section === null) {
+        continue; // the command echo
+      }
+
+      if (line.startsWith('(')) {
+        switch (section) {
+          case 'global-flags': {
+            const match = FACT_VALUE_RE.exec(line);
+            if (match && match[2].startsWith('on')) {
+              flags.add(match[1]);
+            }
+            break;
+          }
+          case 'global-vars': {
+            // Keyed by the raw pattern, unlike per-object vars below - see DynamicState's doc.
+            const match = FACT_VALUE_RE.exec(line);
+            if (match && match[2] !== '<unset>') {
+              vars[match[1]] = fill(match[1], match[2]);
+            }
+            break;
+          }
+          default:
+            pattern = line;
+        }
+      } else if (pattern !== null) {
+        if (section === 'object-flags') {
+          for (const objectName of line.split(/\s+/)) {
+            flags.add(fill(pattern, objectName));
+          }
+        } else {
+          const match = OBJECT_VALUE_RE.exec(line);
+          if (match) {
+            const [, objectName, value] = match;
+            if (pattern === PARENT_PATTERN) {
+              parents.push([objectName, value]);
+            } else if (pattern === RELATION_PATTERN) {
+              relations.set(objectName, value);
+            } else {
+              vars[fill(pattern, objectName)] = fill(pattern, objectName, value);
+            }
+          }
+        }
+      }
+    }
+
+    // ($ has parent $) and ($ has relation $) are merged into one synthetic ($ is $ $) "location"
+    // predicate per object; the relation is "<unset>" when an object has a parent but no recorded
+    // relation.
+    for (const [objectName, parent] of parents) {
+      const relation = relations.get(objectName) ?? '<unset>';
+      vars[fill(LOCATION_PATTERN, objectName)] = fill(LOCATION_PATTERN, objectName, relation, parent);
+    }
+
+    return { flags, vars };
   }
 
   /**
