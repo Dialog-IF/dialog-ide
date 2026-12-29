@@ -512,7 +512,7 @@ Dynamic state is a **live, ephemeral** view into the running interpreter's globa
 #### How It Works
 1. After the session lands on a knot (a command just executed, or the user selected a different knot while debugging), the session sends the `@dynamic` command to the running process
 2. dgdebug responds with a listing of global and per-object flags and variables, as Dialog predicate patterns (a "$" is a placeholder for a substituted object name or value) — not as named properties
-3. The response is parsed into a `DynamicState` and shown as an integrated UI tab (per master-spec.md's non-modal design goal), not a separate modal
+3. The response is parsed into a `DynamicState` and shown inline as per-knot change chips (per master-spec.md's non-modal design goal). A read-only, server-rendered modal ("Show Complete State…", `ui/dynamic-modal.ts`) additionally lists the *full* state at one knot as a flat alphabetical list, with a text filter and four category toggles (global flags / per-object flags / global variables / per-object variables). `DynamicState.kinds` records which `@dynamic` section each entry came from for those toggles; `diff()` ignores it. The dialog's open/filter/toggle state is pure UI state on `SkeinService` (`/actions/dynamic-state-*`), re-rendered over SSE like the transcript search box
 
 This is Dialog-language-specific, dgdebug-only behavior — the format below is verified directly against dialog-tool's `skein/dynamic.clj` and its real captured `@dynamic` transcripts (see `dynamic.spec.ts`), not invented.
 

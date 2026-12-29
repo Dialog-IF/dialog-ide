@@ -1169,7 +1169,8 @@ document.addEventListener('keydown', (evt) => {
     document.getElementById('label-modal') ||
     document.getElementById('command-modal') ||
     document.getElementById('insert-parent-modal') ||
-    document.getElementById('quit-modal')
+    document.getElementById('quit-modal') ||
+    document.getElementById('dynamic-state-modal')
   ) return;
 
   const mod = evt.metaKey || evt.ctrlKey;
@@ -1284,6 +1285,11 @@ document.addEventListener('keydown', (evt) => {
     } else if (code === 'KeyE' && knotId !== 0) {
       evt.preventDefault();
       sk.showCommandModal(knotId, currentCommandOf(knotId));
+    } else if (code === 'KeyS') {
+      // Show Complete State… - the full-state dialog is server-rendered (ui/dynamic-modal.ts); the
+      // server ignores this for a non-dgdebug engine, same as the menu item being disabled there.
+      evt.preventDefault();
+      postAction('/actions/dynamic-state-open', { knotId });
     } else if (code === 'KeyX') {
       // Toggle Expand - the nav graph's ▾/▸ chevron (tree-pane.ts), otherwise mouse-only.
       evt.preventDefault();

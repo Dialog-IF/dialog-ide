@@ -7,7 +7,8 @@
  * vendored-from-elsewhere stylesheet.
  */
 
-import { DynamicProcessor, DynamicState } from '../dynamic';
+import { DynamicKind, DynamicProcessor, DynamicState, comparePred, dynamicEntries } from '../dynamic';
+import { DYNAMIC_CHIP_CLASS, DynamicModalInput, renderDynamicStateModal } from './dynamic-modal';
 import { EngineType } from '../process';
 import { SearchResults } from '../search';
 import { DerivedKnot, KnotStatus, Marker, SkeinTree } from '../tree';
@@ -165,16 +166,63 @@ function findDynamicState(tree: SkeinTree, knotId: number | null): DynamicState 
   return null;
 }
 
-/** Sorts predicates the way dialog-tool's app.clj compare-pred does: ignoring "#" (object-id disambiguator) characters, so e.g. "orb#2" sorts next to "orb#1" rather than after every non-numbered name. */
-function comparePred(a: string, b: string): number {
-  return a.replace(/#/g, '').localeCompare(b.replace(/#/g, ''));
+/**
+ * What the full dynamic-state dialog (ui/dynamic-modal.ts) is showing, held on SkeinService (pure
+ * UI state - never on the session/tree): which knot it was opened on, plus the text filter and
+ * which of the four categories are enabled. The filter and categories deliberately outlive any one
+ * opening so the same search can be repeated at another knot.
+ */
+export interface DynamicViewState {
+  knotId: number;
+  filter: string;
+  enabledKinds: ReadonlySet<DynamicKind>;
 }
 
-const DYNAMIC_CHIP_CLASS: Record<'added' | 'removed' | 'changed', string> = {
-  added: 'border-success bg-success/20 text-success-content',
-  removed: 'border-warning bg-warning/20 text-warning-content',
-  changed: 'border-info bg-info/10'
-};
+/**
+ * Resolves a DynamicViewState against the tree into the modal's own plain input, or null when the
+ * knot no longer exists (deleted/undone since it was opened) so the dialog just disappears.
+ * Uses the knot's own capture when it has one, else the nearest ancestor's (findDynamicState -
+ * a keystroke-reached or not-yet-replayed knot) and says so. Entries added or changed since the
+ * parent's state (the same diff renderDynamicChanges shows) are marked.
+ */
+function dynamicModalInput(tree: SkeinTree, view: DynamicViewState): DynamicModalInput | null {
+  const knot = tree.getKnot(view.knotId);
+  if (!knot) {
+    return null;
+  }
+  const own = tree.getDynamicState(view.knotId);
+  const state = own ?? findDynamicState(tree, view.knotId);
+
+  let inheritedFrom: DynamicModalInput['inheritedFrom'] = null;
+  if (state && !own) {
+    let ancestorId: number | null = knot.parentId;
+    while (ancestorId !== null && !tree.getDynamicState(ancestorId)) {
+      ancestorId = tree.getKnot(ancestorId)?.parentId ?? null;
+    }
+    inheritedFrom = { command: ancestorId === null || ancestorId === 0 ? null : (tree.getKnot(ancestorId)?.command ?? null) };
+  }
+
+  const marks = new Map<string, 'added' | 'changed'>();
+  if (own && knot.parentId !== null) {
+    const before = findDynamicState(tree, knot.parentId) ?? EMPTY_DYNAMIC_STATE;
+    const { added, changed } = dynamicProcessor.diff(before, own);
+    for (const text of added) {
+      marks.set(text, 'added');
+    }
+    for (const [, after] of changed) {
+      marks.set(after, 'changed');
+    }
+  }
+
+  return {
+    command: view.knotId === 0 ? null : knot.command,
+    entries: state ? dynamicEntries(state) : null,
+    marks,
+    inheritedFrom,
+    filter: view.filter,
+    enabledKinds: view.enabledKinds
+  };
+}
 
 /**
  * The navbar's dynamic-state toggle's per-knot payload: which predicates were added, removed, or
@@ -660,8 +708,13 @@ export function renderApp(
   showDynamicState: boolean = false,
   searchQuery: string = '',
   searchResults: SearchResults = EMPTY_SEARCH_RESULTS,
-  markerFilter: Marker | null = null
+  markerFilter: Marker | null = null,
+  // The full dynamic-state dialog (ui/dynamic-modal.ts), rendered as the last child of #skein-app
+  // when open. Part of this same patch rather than a separate fetch/DOM-built modal like the label/
+  // command modals, so its filter/toggles re-render server-side like everything else here.
+  dynamicView: DynamicViewState | null = null
 ): string {
+  const modalInput = dynamicView ? dynamicModalInput(tree, dynamicView) : null;
   return `<div id="skein-app" class="flex flex-col h-screen">
   ${renderNavbar(info, tree, showDynamicState, searchQuery, searchResults, markerFilter)}
   <div class="flex-1 min-h-0 flex flex-row w-full">
@@ -683,7 +736,7 @@ export function renderApp(
       ${renderKnotList(tree, transcriptMenuId, showDynamicState)}
       ${renderCommandInput(tree)}
     </div>
-  </div>
+  </div>${modalInput ? `\n  ${renderDynamicStateModal(modalInput)}` : ''}
 </div>`;
 }
 
@@ -705,11 +758,12 @@ export function renderPage(
   // vscode.window.onDidChangeActiveColorTheme instead, which re-hits this same route with the new
   // theme - server-side session state is untouched by that, since it lives in SkeinService, not
   // this document.
-  theme: 'light' | 'dark' = 'light'
+  theme: 'light' | 'dark' = 'light',
+  dynamicView: DynamicViewState | null = null
 ): string {
   const body =
     info && tree
-      ? renderApp(info, tree, graphMenuId, transcriptMenuId, showDynamicState, searchQuery, searchResults, markerFilter)
+      ? renderApp(info, tree, graphMenuId, transcriptMenuId, showDynamicState, searchQuery, searchResults, markerFilter, dynamicView)
       : '<div id="skein-app" class="p-4">No skein session running.</div>';
 
   return `<!doctype html>

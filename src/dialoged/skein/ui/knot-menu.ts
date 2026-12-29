@@ -183,6 +183,11 @@ export function renderKnotMenu(
     : engine !== 'dgdebug'
       ? ' title="Tracing requires the dgdebug engine"'
       : hint('Trace', '⌥T');
+  // Show Complete State… (the full-state dialog, ui/dynamic-modal.ts) needs @dynamic, so dgdebug only -
+  // same gate as the navbar toggle. Not disabled for a keystroke-reached or never-replayed knot:
+  // the dialog itself falls back to the nearest ancestor's state, or explains there is none.
+  const dynamicStateDisabled = engine !== 'dgdebug';
+  const dynamicStateHint = dynamicStateDisabled ? ' title="Dynamic state requires the dgdebug engine"' : hint('Show Complete State', '⌥S');
   // No keyboard accelerator - Insert Parent (like Splice Out below) is rare enough that a menu
   // item is enough; unlike Trace/every other hint() above, there's no "(⌥X)" to show even when
   // isActive, so this only ever has a title when disabled.
@@ -209,6 +214,7 @@ export function renderKnotMenu(
     <li><button type="button" role="menuitem"${hint('New Child', '⌥A')} data-on:click="$knotId = ${id}; @post('/actions/new-child')">New Child</button></li>
     <li><button type="button" role="menuitem"${hint('Replay to Here', '⌥R')} data-on:click="$knotId = ${id}; @post('/actions/replay-to')">Replay to Here</button></li>
     <li${menuItemClass(traceDisabled)}><button type="button" role="menuitem"${traceHint}${menuItemAttrs(traceDisabled)} data-on:click="sk.maybeOpenTrace(); ${isRoot ? `@post('/actions/trace-startup')` : `$knotId = ${id}; @post('/actions/trace-knot')`}">Trace</button></li>
+    <li${menuItemClass(dynamicStateDisabled)}><button type="button" role="menuitem"${dynamicStateHint}${menuItemAttrs(dynamicStateDisabled)} data-on:click="$knotId = ${id}; @post('/actions/dynamic-state-open')">Show Complete State&hellip;</button></li>
     <li${menuItemClass(isRoot)}><button type="button" role="menuitem"${hint('Edit Label', '⌥L')}${menuItemAttrs(isRoot)}
       data-current-label="${escapeHtml(currentLabel ?? '')}"
       data-on:click="sk.showLabelModal(${id}, el.dataset.currentLabel)">Edit Label&hellip;</button></li>

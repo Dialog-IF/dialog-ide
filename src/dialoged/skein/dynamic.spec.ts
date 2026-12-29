@@ -1,6 +1,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { DynamicProcessor, DynamicState } from './dynamic';
+import {
+  DYNAMIC_KINDS,
+  DynamicKind,
+  DynamicProcessor,
+  DynamicState,
+  dynamicEntries,
+  filterDynamicEntries
+} from './dynamic';
 
 const FIXTURES_DIR = path.join(__dirname, '__fixtures__', 'dynamic');
 
@@ -100,8 +107,23 @@ describe('DynamicProcessor.parse', () => {
   });
 
   it('ignores anything that is not @dynamic output', () => {
-    expect(processor.parse('> @dynamic\nUnknown command.\n')).toEqual({ flags: new Set(), vars: {} });
-    expect(processor.parse('')).toEqual({ flags: new Set(), vars: {} });
+    expect(processor.parse('> @dynamic\nUnknown command.\n')).toEqual({ flags: new Set(), vars: {}, kinds: {} });
+    expect(processor.parse('')).toEqual({ flags: new Set(), vars: {}, kinds: {} });
+  });
+
+  it('records which @dynamic section every flag and var came from', () => {
+    const state = processor.parse(readFixture('dynamic-small.txt'));
+    expect(state.kinds!['(sand-dancer is named)']).toBe('global-flag');
+    expect(state.kinds!['(#drawer is closed)']).toBe('object-flag');
+    expect(state.kinds!['(remaining cigarettes 6)']).toBe('global-var');
+    // The synthetic ($ is $ $) location predicate counts as a per-object variable.
+    expect(state.kinds!['(#flashlight is #heldby #knock)']).toBe('object-var');
+  });
+
+  it('records a kind for exactly every flag and var (nothing missing, nothing extra)', () => {
+    const state = processor.parse(readFixture('dynamic-1.txt'));
+    const displayed = new Set([...state.flags, ...Object.values(state.vars)]);
+    expect(new Set(Object.keys(state.kinds!))).toEqual(displayed);
   });
 
   it('defaults relation to <unset> when an object has a parent but no recorded relation', () => {
@@ -121,6 +143,78 @@ describe('DynamicProcessor.parse', () => {
     ].join('\n');
     const state = new DynamicProcessor().parse(response);
     expect(state.vars['(#orphan-relation is $ $)']).toBe('(#orphan-relation is <unset> #room)');
+  });
+});
+
+describe('dynamicEntries / filterDynamicEntries', () => {
+  const ALL = new Set<DynamicKind>(DYNAMIC_KINDS);
+  const state: DynamicState = {
+    flags: new Set(['(game started)', '(#lamp is lit)', '(#drawer is closed)']),
+    vars: {
+      '(score $)': '(score 5)',
+      '(#lamp is $ $)': '(#lamp is #heldby #player)'
+    },
+    kinds: {
+      '(game started)': 'global-flag',
+      '(#lamp is lit)': 'object-flag',
+      '(#drawer is closed)': 'object-flag',
+      '(score 5)': 'global-var',
+      '(#lamp is #heldby #player)': 'object-var'
+    }
+  };
+
+  it('lists every entry once, sorted, with the text the chips show', () => {
+    expect(dynamicEntries(state).map((e) => e.text)).toEqual([
+      '(#drawer is closed)',
+      '(game started)',
+      '(#lamp is #heldby #player)',
+      '(#lamp is lit)',
+      '(score 5)'
+    ]);
+  });
+
+  it('sorts ignoring "#" so numbered objects sit with their unnumbered siblings', () => {
+    const s: DynamicState = { flags: new Set(['(#orb#2 is lit)', '(#orb is lit)', '(#orb#1 is lit)']), vars: {} };
+    expect(dynamicEntries(s).map((e) => e.text)).toEqual(['(#orb is lit)', '(#orb#1 is lit)', '(#orb#2 is lit)']);
+  });
+
+  it('falls back to per-object kinds when none were recorded', () => {
+    const s: DynamicState = { flags: new Set(['(a)']), vars: { '(b $)': '(b 1)' } };
+    expect(dynamicEntries(s)).toEqual([
+      { text: '(a)', kind: 'object-flag' },
+      { text: '(b 1)', kind: 'object-var' }
+    ]);
+  });
+
+  it('returns everything for a blank filter with all kinds enabled', () => {
+    const entries = dynamicEntries(state);
+    expect(filterDynamicEntries(entries, '   ', ALL)).toEqual(entries);
+  });
+
+  it('matches case-insensitively as a substring of the displayed text', () => {
+    const entries = dynamicEntries(state);
+    expect(filterDynamicEntries(entries, 'LAMP', ALL).map((e) => e.text)).toEqual([
+      '(#lamp is #heldby #player)',
+      '(#lamp is lit)'
+    ]);
+  });
+
+  it('requires every whitespace-separated term to match', () => {
+    const entries = dynamicEntries(state);
+    expect(filterDynamicEntries(entries, 'lamp  heldby', ALL).map((e) => e.text)).toEqual([
+      '(#lamp is #heldby #player)'
+    ]);
+    expect(filterDynamicEntries(entries, 'lamp nothing', ALL)).toEqual([]);
+  });
+
+  it('hides entries of disabled kinds, combined with the text filter', () => {
+    const entries = dynamicEntries(state);
+    const noObjectFlags = new Set(ALL);
+    noObjectFlags.delete('object-flag');
+    expect(filterDynamicEntries(entries, 'lamp', noObjectFlags).map((e) => e.text)).toEqual([
+      '(#lamp is #heldby #player)'
+    ]);
+    expect(filterDynamicEntries(entries, '', new Set())).toEqual([]);
   });
 });
 

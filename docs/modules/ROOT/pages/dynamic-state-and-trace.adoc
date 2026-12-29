@@ -25,6 +25,30 @@ The comparison is against the nearest ancestor knot that has a captured snapshot
 parent, but not always. A freshly loaded skein, or a knot reached through a keystroke prompt, has
 no snapshot of its own, so the diff reaches further up the tree to find one.
 
+=== Viewing the full state at a knot
+
+The chips show only what *changed*. To see *everything* that is true at a knot — for example, to
+find out whether a particular flag or variable is set at all — open a knot's *"..."* menu →
+*Show Complete State...*, or press kbd:[Option+S] / kbd:[Alt+S] on the active knot. A dialog lists every
+flag and variable at that point as one alphabetical list, written exactly as the chips write them
+(including the combined `($ is $ $)` location predicate).
+
+To find a specific value:
+
+* Type in the *filter* field. Matching is case-insensitive, and every word you type must appear in
+the entry, so `lamp held` finds `(#lamp is #heldby #player)`.
+* Use the four checkboxes — *Global flags*, *Per-object flags*, *Global variables*, *Per-object variables* —
+to hide a whole category. Each shows how many entries it has, regardless of the filter.
+* The footer reports how many entries are showing, out of how many.
+
+Entries that this command added or changed are highlighted in the same colours as the chips. The
+filter and checkboxes are remembered when you close the dialog and open it on another knot, so the
+same search can be repeated down a path. Close it with kbd:[Esc], the *Close* button, or by
+clicking outside it.
+
+A knot with no snapshot of its own (reached through a keystroke prompt, or not yet replayed in a
+freshly loaded skein) shows the nearest ancestor's state, and says so.
+
 === Where the information comes from
 
 After each command the extension runs `dgdebug`'s `@dynamic` query and parses its four sections:
