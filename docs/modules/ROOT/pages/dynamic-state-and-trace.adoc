@@ -45,7 +45,8 @@ Open it from a knot's *"..."* menu → *Trace*, or with kbd:[Option+T] / kbd:[Al
 knot, Trace instead traces the project's *startup*. The Trace panel opens in the panel area,
 alongside Terminal, Output, and Debug Console, and reveals itself automatically when you request a
 trace. Tracing does not move the active knot and never changes the skein — the trace is regenerated
-from scratch each time you ask for one.
+from scratch each time you ask for one. With several skeins running, the panel shows the trace for
+the skein whose tab you used most recently.
 
 === Reading a trace
 

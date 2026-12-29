@@ -2,6 +2,7 @@
 
 ## 0.8.0 - Unreleased
 
+- Run more than one skein at a time (one per tab); the Trace panel, status bar and Open/Stop/Save Skein follow the most recently used one
 - Add a navbar "Fixed Width" toggle that shows every transcript response in a fixed-width font (for character-graphics maps); the setting is saved in the `.skein` file
 
 ## 0.7.0 - 28 Dec 2026

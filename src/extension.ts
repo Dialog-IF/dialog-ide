@@ -55,6 +55,8 @@ import {
   isDialogcAvailable,
   isValidSessionId,
   listSkeinFiles,
+  pickCurrentSkein,
+  skeinStatusBar,
   sessionIdFromSkeinPath,
   parseSeed,
   randomSeed,
@@ -65,41 +67,64 @@ import {
 
 const EXPORT_FORMATS: ReadonlyArray<ExportConfig['format']> = ['zblorb', 'z8', 'aa'];
 
-let skeinService: SkeinService | undefined;
+// What every skein's own SkeinService is created with (see startSkeinService) - fixed in activate().
+let skeinServiceOptions: { mediaRoot: string; grammarPath: string } | undefined;
 const SKEIN_EDITOR_VIEW_TYPE = 'dialog-ide.skeinEditor';
 let skeinEditorProvider: SkeinEditorProvider;
-// Every open Skein editor tab, by session id (file name without ".skein"). There can be several
-// tabs but only one running session (activeSessionId below) - a tab whose file isn't the running
-// one is just waiting for its turn (see startSkeinSession).
+// Every open Skein editor tab, by session id (file name without ".skein"). Each one with a running
+// session (see runningSkeins below) shows that session's own web service; a tab without one (still
+// starting, or the start failed) shows a placeholder.
 const skeinEditors = new Map<string, { document: SkeinDocument; panel: vscode.WebviewPanel }>();
 // Held only so onDidChangeActiveColorTheme can re-render this webview's html (see
 // refreshWebviewThemes) - resolveWebviewView otherwise never needs to be reached again after the
 // view is first created, unlike skein editor tabs (skeinEditors above, already held for reveal/dispose).
 let traceWebviewView: vscode.WebviewView | undefined;
+// Whose service the Trace panel's iframe currently points at (the "current" skein's, see
+// currentSkein) - compared against that so the panel is only re-pointed when it actually changed.
+let traceViewService: SkeinService | undefined;
 let statusBarItem: vscode.StatusBarItem;
 
-let activeSession: SkeinSession | undefined;
-let activeSessionId: string | undefined;
-let activeProjectRoot: string | undefined;
-// The active session's serialized tree as of the last load/save (serializeTree's text, not the
-// tree itself) - "dirty" means serializeTree(current tree) differs from this. Comparing the file
-// format rather than tree identity deliberately ignores pure navigation (clicking around the nav
-// graph swaps in a new SkeinTree but changes nothing that's ever written to the .skein file), so
-// the editor tab only goes dirty - and only prompts on close - for edits that would actually be
-// saved. See noteSessionChanged.
-let activeSavedContent: string | undefined;
-// True once VS Code has been told (SkeinEditorProvider.markDirty) that the active session's
-// document is dirty - VS Code can't be told it's clean again except by a real save/revert, so
-// this resets in saveSkeinDocument (including the no-op save noteSessionChanged runs after an undo
-// back to the saved state), revertSkeinDocument, and stopActiveSession.
-let activeDirtyNotified = false;
-// True while noteSessionChanged's "mark the tab clean" Save is running, so the change events it
-// can cause don't start another one.
-let markCleanInFlight = false;
+/**
+ * One running skein: its interpreter session, its own web service (so its own port - each tab's
+ * iframe points at its own service, and several skeins can run at once), and the bookkeeping VS
+ * Code's dirty/save/reload handling needs for that file.
+ */
+interface RunningSkein {
+  sessionId: string;
+  projectRoot: string;
+  session: SkeinSession;
+  service: SkeinService;
+  // The session's serialized tree as of the last load/save (serializeTree's text, not the tree
+  // itself) - "dirty" means serializeTree(current tree) differs from this. Comparing the file
+  // format rather than tree identity deliberately ignores pure navigation (clicking around the nav
+  // graph swaps in a new SkeinTree but changes nothing that's ever written to the .skein file), so
+  // the editor tab only goes dirty - and only prompts on close - for edits that would actually be
+  // saved. See noteSessionChanged.
+  savedContent: string;
+  // True once VS Code has been told (SkeinEditorProvider.markDirty) that this document is dirty -
+  // VS Code can't be told it's clean again except by a real save/revert, so this resets in
+  // saveSkeinDocument (including the no-op save noteSessionChanged runs after an undo back to the
+  // saved state) and when the skein is stopped (the record goes away with it).
+  dirtyNotified: boolean;
+  // True while noteSessionChanged's "mark the tab clean" Save is running, so the change events it
+  // can cause don't start another one.
+  markCleanInFlight: boolean;
+  // Set just before saveSkeinDocument writes the .skein file, so its own change doesn't re-trigger
+  // handleSkeinFileChangedOnDisk's reload prompt - see saveSkeinDocument's comment.
+  suppressReloadPromptUntil: number;
+  // The session.onChange listener registered for this skein, kept so stopSkein can remove it.
+  onChange: () => void;
+}
 
-// Set just before saveSkeinDocument writes the .skein file, so its own change doesn't re-trigger
-// handleSkeinFileChangedOnDisk's reload prompt - see saveSkeinDocument's comment.
-let suppressReloadPromptUntil = 0;
+// Every running skein by session id, in the order they were started.
+const runningSkeins = new Map<string, RunningSkein>();
+// Session ids whose process is being started right now - their tab shows "Starting skein..."
+// rather than the "not running" placeholder.
+const startingSkeins = new Set<string>();
+// Skein tabs by how recently they were active, most recent first. The "current" skein - what the
+// Trace panel follows, and what Open/Stop/Save Skein and the status bar act on - is the first one
+// of these that is running (see currentSkein).
+const skeinMru: string[] = [];
 
 // The terminal from the most recent "Run Tests" invocation, if it's still open - disposed of (see
 // runTestsInTerminal) before opening a new one, so re-running the command replaces its terminal
@@ -205,30 +230,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   compileErrorDiagnostics = vscode.languages.createDiagnosticCollection('dialog-compile-error');
   context.subscriptions.push(compileErrorDiagnostics);
 
-  skeinService = new SkeinService({
-    port: 0,
-    host: 'localhost',
+  // Each running skein gets its own SkeinService (see startSkeinService); nothing is served until
+  // one starts.
+  skeinServiceOptions = {
     mediaRoot: path.join(context.extensionPath, 'media'),
-    grammarPath: resolveDialogGrammarPath(context),
-    onCompileError: (error) => {
-      handleCompileError(error).catch((handlerError) => {
-        console.error('Failed to report compile error:', handlerError);
-      });
-    },
-    // VS Code doesn't auto-show a newly contributed panel-area view - without this, a user has
-    // to discover it manually (via the panel's own "Views" menu) the first time. Revealing it
-    // whenever a trace is actually requested means it just appears exactly when it becomes
-    // useful, not on every activation (which would fight with however the user has their panel
-    // laid out on every reload). '<viewId>.focus' is VS Code's own auto-generated command for
-    // any contributed view - if this ever rejects, the view contribution itself is broken, so
-    // that's worth logging rather than swallowing silently.
-    onTraceRequested: () => {
-      vscode.commands.executeCommand('dialogIdeTraceView.focus').then(undefined, (error) => {
-        console.error('Failed to reveal the Trace view:', error);
-      });
-    }
-  });
-  await skeinService.start();
+    grammarPath: resolveDialogGrammarPath(context)
+  };
 
   statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
   refreshStatusBar();
@@ -268,14 +275,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.window.registerFileDecorationProvider(sourceDecorationProvider)
   );
 
-  // A .dg source file or dialog.json changing on disk means the active session's live dgdebug
-  // process may now be running against stale sources - mark it so runCommand forces a restart
-  // before its next command (see SkeinSession.markSourcesChanged's doc comment). Reads the
-  // module-level `activeSession` at call time, not capture time, so this is a no-op whenever no
-  // session is running and always targets whichever session is active when a file changes.
+  // A .dg source file or dialog.json changing on disk means every running session's live dgdebug
+  // process may now be running against stale sources - mark them so runCommand forces a restart
+  // before its next command (see SkeinSession.markSourcesChanged's doc comment). Reads
+  // runningSkeins at call time, not capture time, so this is a no-op whenever nothing is running.
   context.subscriptions.push(
     workspaceWatcher.onDidChangeFiles((event) => {
-      activeSession?.markSourcesChanged();
+      markAllSourcesChanged();
       if (event.type === 'create' || event.type === 'delete') {
         sourceDecorationProvider.refresh([event.filePath]);
       }
@@ -286,7 +292,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       }
     }),
     workspaceWatcher.onDidChangeProjectConfig(() => {
-      activeSession?.markSourcesChanged();
+      markAllSourcesChanged();
       sourceDecorationProvider.refresh(workspaceWatcher.listFiles());
       warnIfDuplicateSources(getWorkspaceRoot()).catch((error) => {
         console.error('Failed to check dialog.json for duplicate sources:', error);
@@ -294,7 +300,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     })
   );
 
-  // Prompts to reload the active session's .skein file if it changes on disk outside Dialog IDE
+  // Prompts to reload a running skein's .skein file if it changes on disk outside Dialog IDE
   // (e.g. hand-edited, or written by another tool/instance) - see handleSkeinFileChangedOnDisk.
   const workspaceRoot = getWorkspaceRoot();
   if (workspaceRoot) {
@@ -328,7 +334,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       withErrorHandling(() => newSkeinSession(resolveProjectRoot(getWorkspaceRoot())))
     ),
     vscode.commands.registerCommand('dialog-ide.stopSkein', withErrorHandling(stopSkeinCommand)),
-    vscode.commands.registerCommand('dialog-ide.saveSkein', withErrorHandling(saveActiveSession)),
+    vscode.commands.registerCommand('dialog-ide.saveSkein', withErrorHandling(saveCurrentSkein)),
     vscode.commands.registerCommand(
       'dialog-ide.debugInTerminal',
       withErrorHandling(() => debugInTerminal(resolveProjectRoot(getWorkspaceRoot())))
@@ -386,9 +392,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
 
 export async function deactivate(): Promise<void> {
   deactivating = true;
-  await stopActiveSession();
-  await skeinService?.stop();
-  skeinService = undefined;
+  await Promise.all([...runningSkeins.keys()].map((sessionId) => stopSkein(sessionId)));
+}
+
+function markAllSourcesChanged(): void {
+  for (const running of runningSkeins.values()) {
+    running.session.markSourcesChanged();
+  }
 }
 
 function withErrorHandling<Args extends unknown[]>(
@@ -455,12 +465,12 @@ async function runSkeinFile(projectRoot: string, uri?: vscode.Uri): Promise<void
 /**
  * Every way of running a skein ends up here: the file opens in its Skein editor tab (see
  * SkeinEditorProvider), whose resolveCustomEditor starts the session. If that file's tab is already
- * open it's just brought forward - and its session started if it isn't the running one (e.g. the
- * first attempt hit a compile error, which leaves the tab open with no session).
+ * open it's just brought forward - and its session started if it isn't running (e.g. the first
+ * attempt hit a compile error, which leaves the tab open with no session).
  */
 async function runLoadedSession(projectRoot: string, sessionId: string): Promise<void> {
   const editor = skeinEditors.get(sessionId);
-  if (editor && activeSession && activeSessionId === sessionId) {
+  if (editor && runningSkeins.has(sessionId)) {
     await focusSkeinEditor(projectRoot, sessionId);
     return;
   }
@@ -500,44 +510,79 @@ async function focusSkeinEditor(projectRoot: string, sessionId: string): Promise
   await openSkeinEditor(projectRoot, sessionId, column ?? vscode.ViewColumn.Active);
 }
 
-/** "Open Skein" / the status bar item - shows the running session's tab. */
+/** "Open Skein" / the status bar item - shows the current skein's tab (see currentSkein). */
 async function openSkeinCommand(): Promise<void> {
-  if (!activeSessionId || !activeProjectRoot) {
+  const current = currentSkein();
+  if (!current) {
     vscode.window.showInformationMessage('No skein session is running - use "Run Skein..." to start one.');
     return;
   }
-  await focusSkeinEditor(activeProjectRoot, activeSessionId);
+  await focusSkeinEditor(current.projectRoot, current.sessionId);
 }
 
 /**
  * Starts `document`'s session in its already-open editor tab (the tab is what makes a skein "open";
- * the process is started here). Resolves quietly if it's already the running session, e.g. "New
- * Skein..." started it before opening the tab. Otherwise makes room first: a running session for
- * another file is stopped (and its tab closed) after asking, but only if that would lose unsaved
- * changes - declining closes the new tab again, leaving things as they were.
+ * the process is started here). Resolves quietly if it's already running, e.g. "New Skein..."
+ * started it before opening the tab. Other running skeins are left alone - any number can run at
+ * once.
  */
 async function startSkeinSession(document: SkeinDocument): Promise<void> {
   const projectRoot = resolveProjectRoot(getWorkspaceRoot());
   const sessionId = document.sessionId;
-  if (activeSession && activeSessionId === sessionId) {
-    noteSessionChanged();
+  if (runningSkeins.has(sessionId)) {
+    noteSessionChanged(sessionId);
+    return;
+  }
+  if (startingSkeins.has(sessionId)) {
     return;
   }
 
-  if (!(await confirmStopIfRunning())) {
-    skeinEditors.get(sessionId)?.panel.dispose();
-    return;
-  }
   await loadAndActivateSession(projectRoot, sessionId, 'Running', document.restoredTree);
   document.restoredTree = undefined;
 }
 
 /**
- * Shared by startSkeinSession, revertSkeinDocument and reloadActiveSessionFromDisk - loads a
- * .skein file, starts a process against it, and makes it the active session. Callers are
- * responsible for dealing with whatever session is currently active (confirming/stopping it)
- * before calling this. `restoredTree` is a hot-exit backup's contents: the session starts from
- * that instead of the file (which is still what "unsaved" is measured against).
+ * Creates and starts the web service for one skein, on its own port. Its trace requests make this
+ * skein the current one, so the Trace panel shows what was just traced.
+ */
+async function startSkeinService(sessionId: string): Promise<SkeinService> {
+  if (!skeinServiceOptions) {
+    throw new Error('Dialog IDE has not finished activating yet.');
+  }
+  const service = new SkeinService({
+    port: 0,
+    host: 'localhost',
+    mediaRoot: skeinServiceOptions.mediaRoot,
+    grammarPath: skeinServiceOptions.grammarPath,
+    onCompileError: (error) => {
+      handleCompileError(error).catch((handlerError) => {
+        console.error('Failed to report compile error:', handlerError);
+      });
+    },
+    // VS Code doesn't auto-show a newly contributed panel-area view - without this, a user has
+    // to discover it manually (via the panel's own "Views" menu) the first time. Revealing it
+    // whenever a trace is actually requested means it just appears exactly when it becomes
+    // useful, not on every activation (which would fight with however the user has their panel
+    // laid out on every reload). '<viewId>.focus' is VS Code's own auto-generated command for
+    // any contributed view - if this ever rejects, the view contribution itself is broken, so
+    // that's worth logging rather than swallowing silently.
+    onTraceRequested: () => {
+      noteSkeinTabActive(sessionId);
+      vscode.commands.executeCommand('dialogIdeTraceView.focus').then(undefined, (error) => {
+        console.error('Failed to reveal the Trace view:', error);
+      });
+    }
+  });
+  await service.start();
+  return service;
+}
+
+/**
+ * Shared by startSkeinSession, revertSkeinDocument and reloadSkeinFromDisk - loads a .skein file,
+ * starts a process (and a web service) against it, and registers it as running. Callers are
+ * responsible for stopping that skein's previous session, if any, before calling this.
+ * `restoredTree` is a hot-exit backup's contents: the session starts from that instead of the
+ * file (which is still what "unsaved" is measured against).
  */
 async function loadAndActivateSession(
   projectRoot: string,
@@ -545,103 +590,120 @@ async function loadAndActivateSession(
   verb: string,
   restoredTree?: SkeinTree
 ): Promise<void> {
-  const project = readProject(projectRoot);
-  const manager = new PersistenceManager(projectRoot);
-  const diskTree = await manager.loadSession(sessionId);
-  const tree = restoredTree ?? diskTree;
-  if (!(await isEngineAvailable(tree.getEngine(), project.binDir))) {
-    throw new Error(engineUnavailableMessage(tree.getEngine()));
-  }
+  startingSkeins.add(sessionId);
+  refreshSkeinPanel(sessionId);
+  try {
+    const project = readProject(projectRoot);
+    const manager = new PersistenceManager(projectRoot);
+    const diskTree = await manager.loadSession(sessionId);
+    const tree = restoredTree ?? diskTree;
+    if (!(await isEngineAvailable(tree.getEngine(), project.binDir))) {
+      throw new Error(engineUnavailableMessage(tree.getEngine()));
+    }
 
-  const session = SkeinSession.createLoaded(
-    tree,
-    sessionConfigFromTree(tree, projectRoot, bundledBinDir, patchSourcePath),
-    skeinService
-  );
-  if (!(await runSessionStep(() => session.start()))) {
-    return;
-  }
-  // The tab can be closed while the process was starting (or while a revert was reloading it):
-  // there'd be nothing left to show it in, and no dispose event still to come to stop it.
-  if (!skeinEditors.has(sessionId)) {
-    await session.stop();
-    return;
-  }
+    const service = await startSkeinService(sessionId);
+    let registered = false;
+    try {
+      const session = SkeinSession.createLoaded(
+        tree,
+        sessionConfigFromTree(tree, projectRoot, bundledBinDir, patchSourcePath),
+        service
+      );
+      if (!(await runSessionStep(() => session.start()))) {
+        return;
+      }
+      // The tab can be closed while the process was starting (or while a revert was reloading it):
+      // there'd be nothing left to show it in, and no dispose event still to come to stop it.
+      if (!skeinEditors.has(sessionId)) {
+        await session.stop();
+        return;
+      }
 
-  // Wire up the editor/status bar before replaying so the loaded transcript is on screen right
-  // away, with the replay's progress notification and subsequent SSE updates layering on top of
-  // an already-visible window - rather than leaving the user staring at nothing (or the previous
-  // session) until the replay finishes.
-  setActiveSession(session, sessionId, projectRoot, serializeTree(diskTree));
-  vscode.window.showInformationMessage(`${verb} ${sessionId}.skein (${tree.getEngine()})`);
+      // Wire up the editor/status bar before replaying so the loaded transcript is on screen right
+      // away, with the replay's progress notification and subsequent SSE updates layering on top of
+      // an already-visible window - rather than leaving the user staring at nothing until the
+      // replay finishes.
+      registerRunningSkein(session, service, sessionId, projectRoot, serializeTree(diskTree));
+      registered = true;
+      vscode.window.showInformationMessage(`${verb} ${sessionId}.skein (${tree.getEngine()})`);
 
-  // start() only ever validates knot 0's banner - the process otherwise sits at the root even
-  // though the transcript immediately shows the loaded active spine, so without this the process
-  // wouldn't actually catch up until the user manually clicked Replay All or typed a command. This
-  // is a full replayAll (every leaf in the tree, not just the active spine) - a fresh load is
-  // exactly when picking up .dg source edits across every explored branch matters most, before the
-  // user has looked at any of them. Skip it entirely when the loaded skein never went past the
-  // root - nothing to replay, and replayAll would otherwise force a pointless extra process
-  // restart.
-  const activeKnotId = session.getTree().getActiveKnotId();
-  if (activeKnotId !== null && activeKnotId !== 0) {
-    // A compile error here (the session is already active, just possibly stale/behind) is left
-    // for the user to fix and retry via Replay All - not fatal to the session the way one during
-    // start() is, so this deliberately doesn't tear anything down on failure.
-    await runSessionStep(() => session.replayAll());
+      // start() only ever validates knot 0's banner - the process otherwise sits at the root even
+      // though the transcript immediately shows the loaded active spine, so without this the
+      // process wouldn't actually catch up until the user manually clicked Replay All or typed a
+      // command. This is a full replayAll (every leaf in the tree, not just the active spine) - a
+      // fresh load is exactly when picking up .dg source edits across every explored branch
+      // matters most, before the user has looked at any of them. Skip it entirely when the loaded
+      // skein never went past the root - nothing to replay, and replayAll would otherwise force a
+      // pointless extra process restart.
+      const activeKnotId = session.getTree().getActiveKnotId();
+      if (activeKnotId !== null && activeKnotId !== 0) {
+        // A compile error here (the session is already running, just possibly stale/behind) is
+        // left for the user to fix and retry via Replay All - not fatal to the session the way one
+        // during start() is, so this deliberately doesn't tear anything down on failure.
+        await runSessionStep(() => session.replayAll());
+      }
+    } finally {
+      if (!registered) {
+        await service.stop();
+      }
+    }
+  } finally {
+    startingSkeins.delete(sessionId);
+    if (!runningSkeins.has(sessionId)) {
+      // Nothing started (a compile error, a missing binary): replace "Starting skein..." with the
+      // "not running" placeholder.
+      refreshSkeinPanel(sessionId);
+    }
   }
 }
 
 /**
- * Reacts to the active session's .skein file changing on disk outside Dialog IDE (e.g. hand
- * editing labels/locks, or another tool/instance writing it) - reloads the tree fresh from disk,
+ * Reacts to a running skein's .skein file changing on disk outside Dialog IDE (e.g. hand editing
+ * labels/locks, or another tool/instance writing it) - reloads the tree fresh from disk,
  * discarding the in-memory session. Called only after the user confirms via
  * handleSkeinFileChangedOnDisk's prompt.
  */
-async function reloadActiveSessionFromDisk(): Promise<void> {
-  if (!activeSession || !activeSessionId || !activeProjectRoot) {
+async function reloadSkeinFromDisk(sessionId: string): Promise<void> {
+  const running = runningSkeins.get(sessionId);
+  if (!running) {
     return;
   }
-  const sessionId = activeSessionId;
-  const projectRoot = activeProjectRoot;
 
   // VS Code only clears a dirty tab through its own revert, which lands in revertSkeinDocument
   // (the same reload); when nothing was ever reported dirty, reloading directly is enough.
-  if (activeDirtyNotified) {
-    await focusSkeinEditor(projectRoot, sessionId);
+  if (running.dirtyNotified) {
+    await focusSkeinEditor(running.projectRoot, sessionId);
     await vscode.commands.executeCommand('workbench.action.files.revert');
     return;
   }
 
-  await stopActiveSession();
-  await loadAndActivateSession(projectRoot, sessionId, 'Reloaded');
+  await stopSkein(sessionId);
+  await loadAndActivateSession(running.projectRoot, sessionId, 'Reloaded');
 }
 
 /**
- * Fires on every change to any *.skein file in the workspace; ignores everything except the
- * active session's own file, and (via suppressReloadPromptUntil) the write saveSkeinDocument just
- * made itself.
+ * Fires on every change to any *.skein file in the workspace; ignores everything except a running
+ * skein's own file, and (via suppressReloadPromptUntil) the write saveSkeinDocument just made
+ * itself.
  */
 function handleSkeinFileChangedOnDisk(uri: vscode.Uri): void {
-  if (!activeSession || !activeSessionId || !activeProjectRoot) {
+  const running = [...runningSkeins.values()].find(
+    (skein) => uri.fsPath === path.join(skein.projectRoot, `${skein.sessionId}.skein`)
+  );
+  if (!running || Date.now() < running.suppressReloadPromptUntil) {
     return;
   }
-  if (Date.now() < suppressReloadPromptUntil) {
-    return;
-  }
-  if (uri.fsPath !== path.join(activeProjectRoot, `${activeSessionId}.skein`)) {
-    return;
-  }
+  const sessionId = running.sessionId;
 
   vscode.window
     .showWarningMessage(
-      `"${activeSessionId}.skein" was changed on disk outside Dialog IDE. Reload it? This discards any unsaved changes in the running session.`,
+      `"${sessionId}.skein" was changed on disk outside Dialog IDE. Reload it? This discards any unsaved changes in the running session.`,
       { modal: true },
       'Reload'
     )
     .then((choice) => {
       if (choice === 'Reload') {
-        reloadActiveSessionFromDisk().catch((error) => {
+        reloadSkeinFromDisk(sessionId).catch((error) => {
           vscode.window.showErrorMessage(`Failed to reload skein: ${(error as Error).message}`);
         });
       }
@@ -653,10 +715,6 @@ function handleSkeinFileChangedOnDisk(uri: vscode.Uri): void {
  * creates and immediately persists the new skein, matching dialog-tool's `dgt skein new`.
  */
 async function newSkeinSession(projectRoot: string): Promise<void> {
-  if (!(await confirmStopIfRunning())) {
-    return;
-  }
-
   const engineChoice = await pickEngine();
   if (!engineChoice) {
     return;
@@ -701,16 +759,25 @@ async function newSkeinSession(projectRoot: string): Promise<void> {
     throw new Error(engineUnavailableMessage(engineChoice.engine));
   }
 
-  const session = SkeinSession.createNew(
-    { engine: engineChoice.engine, seed, projectRoot, bundledBinDir, patchSourcePath },
-    skeinService
-  );
-  if (!(await runSessionStep(() => session.start()))) {
-    return;
-  }
-  await manager.saveSession(session.getTree(), sessionId);
+  const service = await startSkeinService(sessionId);
+  let registered = false;
+  try {
+    const session = SkeinSession.createNew(
+      { engine: engineChoice.engine, seed, projectRoot, bundledBinDir, patchSourcePath },
+      service
+    );
+    if (!(await runSessionStep(() => session.start()))) {
+      return;
+    }
+    await manager.saveSession(session.getTree(), sessionId);
 
-  setActiveSession(session, sessionId, projectRoot, serializeTree(session.getTree()));
+    registerRunningSkein(session, service, sessionId, projectRoot, serializeTree(session.getTree()));
+    registered = true;
+  } finally {
+    if (!registered) {
+      await service.stop();
+    }
+  }
   vscode.window.showInformationMessage(`Started ${sessionId}.skein (${engineChoice.engine}, seed ${seed})`);
   // The session is already running; the tab that opens here just attaches to it (startSkeinSession).
   await openSkeinEditor(projectRoot, sessionId);
@@ -738,47 +805,60 @@ async function pickEngine(): Promise<EngineChoice | undefined> {
 }
 
 /**
- * "Stop Skein" closes the running session's tab, which is how VS Code stops anything: with unsaved
- * changes it asks Save / Don't Save / Cancel (Cancel keeps the session running), and once the tab
- * is gone SkeinEditorProvider's dispose handler stops the session.
+ * "Stop Skein" closes the current skein's tab (see currentSkein), which is how VS Code stops
+ * anything: with unsaved changes it asks Save / Don't Save / Cancel (Cancel keeps the session
+ * running), and once the tab is gone SkeinEditorProvider's dispose handler stops the session.
  */
 async function stopSkeinCommand(): Promise<void> {
-  if (!activeSession || !activeSessionId || !activeProjectRoot) {
+  const current = currentSkein();
+  if (!current) {
     vscode.window.showInformationMessage('No skein session is running.');
     return;
   }
-  await focusSkeinEditor(activeProjectRoot, activeSessionId);
+  await focusSkeinEditor(current.projectRoot, current.sessionId);
   await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+}
+
+/** "Save Skein" from the Command Palette - saves the current skein (see currentSkein). */
+async function saveCurrentSkein(): Promise<void> {
+  const current = currentSkein();
+  if (!current) {
+    vscode.window.showInformationMessage('No skein session is running.');
+    return;
+  }
+  await saveSkein(current.sessionId);
 }
 
 /**
  * Explicit save - writes a session's tree to its .skein file only when the user asks (or confirms
- * the close prompt); stopping or switching sessions never saves on its own, matching dialog-tool's
- * model. Reachable from the Command Palette and the webview's navbar Save button (service.ts's POST
- * /actions/save, via the onSave callback passed to skeinService.setActiveSession).
+ * the close prompt); stopping a session never saves on its own, matching dialog-tool's model.
+ * Reachable from the Command Palette and the webview's navbar Save button (service.ts's POST
+ * /actions/save, via the onSave callback passed to that skein's service.setActiveSession).
  *
  * It saves by running VS Code's own Save on the session's tab (saveSkeinDocument does the writing),
  * because that's the only thing that clears the tab's unsaved-changes dot.
  */
-async function saveActiveSession(): Promise<void> {
-  if (!activeSession || !activeSessionId || !activeProjectRoot) {
+async function saveSkein(sessionId: string): Promise<void> {
+  const running = runningSkeins.get(sessionId);
+  if (!running) {
     vscode.window.showInformationMessage('No skein session is running.');
     return;
   }
-  await focusSkeinEditor(activeProjectRoot, activeSessionId);
+  await focusSkeinEditor(running.projectRoot, sessionId);
   await vscode.commands.executeCommand('workbench.action.files.save');
 }
 
 /**
- * Whether the running session has changes that aren't in its .skein file - see activeSavedContent.
- * Serializes the whole tree, which is cheap next to the user actions that trigger it.
+ * Whether a running skein has changes that aren't in its .skein file - see
+ * RunningSkein.savedContent. Serializes the whole tree, which is cheap next to the user actions
+ * that trigger it.
  */
-function isActiveSessionDirty(): boolean {
-  return activeSession !== undefined && serializeTree(activeSession.getTree()) !== activeSavedContent;
+function isSkeinDirty(running: RunningSkein): boolean {
+  return serializeTree(running.session.getTree()) !== running.savedContent;
 }
 
 /**
- * Called on every change to the running session (and when its tab attaches): keeps VS Code's idea
+ * Called on every change to a running session (and when its tab attaches): keeps VS Code's idea
  * of whether the document is dirty in step with whether the session differs from the file.
  *
  * Going dirty is a content-change event. Going clean again - undoing back to the saved state - has
@@ -786,59 +866,57 @@ function isActiveSessionDirty(): boolean {
  * back to exactly the saved content, run Save on the tab: saveSkeinDocument sees there's nothing to
  * write, skips the disk write entirely, and just lets VS Code mark the tab clean.
  */
-function noteSessionChanged(): void {
-  if (!activeSession || !activeSessionId) {
-    return;
-  }
-  const editor = skeinEditors.get(activeSessionId);
-  if (!editor) {
+function noteSessionChanged(sessionId: string): void {
+  const running = runningSkeins.get(sessionId);
+  const editor = skeinEditors.get(sessionId);
+  if (!running || !editor) {
     return;
   }
 
-  const dirty = isActiveSessionDirty();
-  if (dirty && !activeDirtyNotified) {
-    activeDirtyNotified = true;
+  const dirty = isSkeinDirty(running);
+  if (dirty && !running.dirtyNotified) {
+    running.dirtyNotified = true;
     skeinEditorProvider.markDirty(editor.document);
-  } else if (!dirty && activeDirtyNotified && !markCleanInFlight && editor.panel.active && activeProjectRoot) {
+  } else if (!dirty && running.dirtyNotified && !running.markCleanInFlight && editor.panel.active) {
     // Only when the user is actually in this tab (panel.active): the Save command acts on the
     // active editor, and flipping some other editor's dirty state would be worse than leaving
     // this one's dot until they come back and change something.
-    markCleanInFlight = true;
-    const sessionId = activeSessionId;
+    running.markCleanInFlight = true;
     vscode.commands
       .executeCommand('workbench.action.files.save')
       .then(undefined, (error) => console.error(`Failed to mark ${sessionId}.skein clean:`, error))
       .then(() => {
-        markCleanInFlight = false;
+        running.markCleanInFlight = false;
       });
   }
 }
 
 /**
- * Writes the running session's tree to `destination` (its own .skein file for a plain save, or
+ * Writes a running skein's tree to `destination` (its own .skein file for a plain save, or
  * another path for Save As...). Atomic via PersistenceManager, which also keeps VCS-friendly
  * output identical to the old explicit-save path.
  */
 async function saveSkeinDocument(document: SkeinDocument, destination: vscode.Uri): Promise<void> {
-  if (!activeSession || activeSessionId !== document.sessionId || !activeProjectRoot) {
+  const running = runningSkeins.get(document.sessionId);
+  if (!running) {
     throw new Error(`${document.sessionId}.skein has no running session to save - run it first.`);
   }
-  const tree = activeSession.getTree();
+  const tree = running.session.getTree();
   const content = serializeTree(tree);
 
   if (destination.fsPath === document.uri.fsPath) {
     // Nothing differs from the file (e.g. the tab is only being marked clean after an undo - see
     // noteSessionChanged): don't rewrite it, just say it's saved.
-    if (content !== activeSavedContent) {
+    if (content !== running.savedContent) {
       // Our own write is about to trigger the .skein file watcher - suppress the "changed on disk"
       // reload prompt for a moment so it doesn't fire on a save the user just made themselves.
-      suppressReloadPromptUntil = Date.now() + 2000;
-      await new PersistenceManager(activeProjectRoot).saveSession(tree, document.sessionId);
-      activeSavedContent = content;
+      running.suppressReloadPromptUntil = Date.now() + 2000;
+      await new PersistenceManager(running.projectRoot).saveSession(tree, document.sessionId);
+      running.savedContent = content;
     }
-    activeDirtyNotified = false;
+    running.dirtyNotified = false;
   } else {
-    suppressReloadPromptUntil = Date.now() + 2000;
+    running.suppressReloadPromptUntil = Date.now() + 2000;
     await new PersistenceManager(path.dirname(destination.fsPath)).atomicWrite(destination.fsPath, content);
   }
 }
@@ -850,15 +928,15 @@ async function revertSkeinDocument(document: SkeinDocument): Promise<void> {
   // for a tab that's about to vanish would be slow and show a spurious "Reverted" toast, so give a
   // closing tab a moment to disappear (it leaves skeinEditors synchronously) before reloading.
   await new Promise((resolve) => setTimeout(resolve, 300));
-  if (!activeSession || activeSessionId !== document.sessionId || !activeProjectRoot) {
+  const running = runningSkeins.get(document.sessionId);
+  if (!running) {
     return;
   }
   if (skeinEditors.get(document.sessionId)?.document !== document) {
     return;
   }
-  const projectRoot = activeProjectRoot;
-  await stopActiveSession();
-  await loadAndActivateSession(projectRoot, document.sessionId, 'Reverted');
+  await stopSkein(document.sessionId);
+  await loadAndActivateSession(running.projectRoot, document.sessionId, 'Reverted');
 }
 
 /**
@@ -870,8 +948,9 @@ async function backupSkeinDocument(
   destination: vscode.Uri
 ): Promise<vscode.CustomDocumentBackup> {
   await fsp.mkdir(path.dirname(destination.fsPath), { recursive: true });
-  if (activeSession && activeSessionId === document.sessionId) {
-    await fsp.writeFile(destination.fsPath, serializeTree(activeSession.getTree()));
+  const running = runningSkeins.get(document.sessionId);
+  if (running) {
+    await fsp.writeFile(destination.fsPath, serializeTree(running.session.getTree()));
   } else {
     await fsp.copyFile(document.uri.fsPath, destination.fsPath);
   }
@@ -1410,85 +1489,100 @@ async function exportWebPage(projectRoot: string, assetsDir: string): Promise<vo
 }
 
 /**
- * Makes room for a different session: if one is running it's stopped and its tab closed, so only
- * one Skein is ever live. A clean session just goes; one with unsaved changes asks first (Save
- * and Continue / Don't Save / Cancel) - the same choice VS Code's own close prompt offers.
- * Returns true when it's safe to proceed (nothing was running, or it's now stopped); false if
- * the user cancelled, meaning the caller should abort.
+ * Stops a running skein: its session and its web service. Never persists - matches dialog-tool's
+ * own model, where stopping a session doesn't imply the user wanted to save it. Saving is
+ * saveSkeinDocument's job (Save, or the close prompt). Other running skeins are untouched.
  */
-async function confirmStopIfRunning(): Promise<boolean> {
-  if (!activeSession || !activeSessionId) {
-    return true;
-  }
-  const stoppingId = activeSessionId;
-
-  if (isActiveSessionDirty()) {
-    const choice = await vscode.window.showWarningMessage(
-      `"${stoppingId}.skein" has unsaved changes. Save them before switching to another skein?`,
-      { modal: true },
-      'Save and Continue',
-      "Don't Save"
-    );
-    if (choice === undefined) {
-      return false;
-    }
-    if (choice === 'Save and Continue') {
-      const editor = skeinEditors.get(stoppingId);
-      if (editor) {
-        await saveSkeinDocument(editor.document, editor.document.uri);
-      }
-    }
-  }
-
-  await stopActiveSession();
-  // Close the old tab without VS Code's own prompt (dispose, not the close command): the user has
-  // just answered it above. Its dispose handler no longer matches the (now stopped) session.
-  skeinEditors.get(stoppingId)?.panel.dispose();
-  return true;
-}
-
-/**
- * Never persists - matches dialog-tool's own model, where stopping/replacing a session doesn't
- * imply the user wanted to save it. Saving is saveSkeinDocument's job (Save, or the close prompt).
- */
-async function stopActiveSession(): Promise<void> {
-  if (!activeSession) {
+async function stopSkein(sessionId: string): Promise<void> {
+  const running = runningSkeins.get(sessionId);
+  if (!running) {
     return;
   }
 
-  const stoppedId = activeSessionId;
-  activeSession.offChange(clearCompileErrorDiagnostics);
-  activeSession.offChange(noteSessionChanged);
-  await activeSession.stop();
-  activeSession = undefined;
-  activeSessionId = undefined;
-  activeProjectRoot = undefined;
-  activeSavedContent = undefined;
-  activeDirtyNotified = false;
-  skeinService?.setActiveSession(undefined, undefined);
-  refreshStatusBar();
-  refreshSkeinPanel(stoppedId);
+  // Out of the map first, so a second stop (tab closed while a revert is reloading it) is a no-op.
+  runningSkeins.delete(sessionId);
+  running.session.offChange(clearCompileErrorDiagnostics);
+  running.session.offChange(running.onChange);
+  try {
+    await running.session.stop();
+  } finally {
+    await running.service.stop();
+    refreshCurrentSkeinUi();
+    refreshSkeinPanel(sessionId);
+  }
 }
 
-function setActiveSession(
+/**
+ * Records a started session as running: wires its change notifications into the diagnostics/dirty
+ * tracking, points its service at it, and refreshes everything that shows it (its tab, the status
+ * bar, the Trace panel).
+ */
+function registerRunningSkein(
   session: SkeinSession,
+  service: SkeinService,
   sessionId: string,
   projectRoot: string,
   savedContent: string
 ): void {
-  activeSession = session;
-  activeSessionId = sessionId;
-  activeProjectRoot = projectRoot;
-  activeSavedContent = savedContent;
-  activeDirtyNotified = false;
-  skeinService?.setActiveSession(session, sessionId, saveActiveSession);
+  const running: RunningSkein = {
+    sessionId,
+    projectRoot,
+    session,
+    service,
+    savedContent,
+    dirtyNotified: false,
+    markCleanInFlight: false,
+    suppressReloadPromptUntil: 0,
+    onChange: () => noteSessionChanged(sessionId)
+  };
+  runningSkeins.set(sessionId, running);
+  service.setActiveSession(session, sessionId, () => saveSkein(sessionId));
   session.onChange(clearCompileErrorDiagnostics);
-  session.onChange(noteSessionChanged);
-  refreshStatusBar();
+  session.onChange(running.onChange);
+
+  // A skein started from the tab the user is looking at is the current one; one started in the
+  // background (e.g. a restored tab) queues up behind whatever they were already using.
+  if (skeinEditors.get(sessionId)?.panel.active) {
+    noteSkeinTabActive(sessionId);
+  } else if (!skeinMru.includes(sessionId)) {
+    skeinMru.push(sessionId);
+  }
+  refreshCurrentSkeinUi();
   refreshSkeinPanel(sessionId);
   // A tab that was already open for this file (the session was restored from a backup) may be
   // behind what's on disk already.
-  noteSessionChanged();
+  noteSessionChanged(sessionId);
+}
+
+/**
+ * The "current" skein: the most recently active skein tab that has a running session (see
+ * skeinMru, pickCurrentSkein). The Trace panel follows it, and Open/Stop/Save Skein and the status
+ * bar act on it.
+ */
+function currentSkein(): RunningSkein | undefined {
+  const id = pickCurrentSkein(skeinMru, [...runningSkeins.keys()]);
+  return id === undefined ? undefined : runningSkeins.get(id);
+}
+
+/** A skein tab became the active editor (or a trace was just requested in it) - it's now the most recent. */
+function noteSkeinTabActive(sessionId: string): void {
+  const index = skeinMru.indexOf(sessionId);
+  if (index === 0) {
+    return;
+  }
+  if (index > 0) {
+    skeinMru.splice(index, 1);
+  }
+  skeinMru.unshift(sessionId);
+  refreshCurrentSkeinUi();
+}
+
+/** Re-renders everything that depends on which skeins are running and which one is current. */
+function refreshCurrentSkeinUi(): void {
+  refreshStatusBar();
+  if (traceWebviewView && traceViewService !== currentSkein()?.service) {
+    setTraceViewHtml();
+  }
 }
 
 /**
@@ -1529,7 +1623,7 @@ async function handleCompileError(error: DialogCompileError): Promise<void> {
 
   const fullPath = path.isAbsolute(error.filePath)
     ? error.filePath
-    : path.join(activeProjectRoot ?? '', error.filePath);
+    : path.join(getWorkspaceRoot() ?? '', error.filePath);
 
   try {
     const document = await vscode.workspace.openTextDocument(fullPath);
@@ -1552,8 +1646,8 @@ async function handleCompileError(error: DialogCompileError): Promise<void> {
 /**
  * A .skein file open in a Skein editor tab. VS Code owns the tab (title, dirty dot, Save, the
  * Save / Don't Save / Cancel prompt on close, hot-exit backups); this class is only what it needs to
- * know about the file. The running session itself lives in this module's active* state, since only
- * one runs at a time.
+ * know about the file. The running session itself lives in this module's runningSkeins, keyed by
+ * session id.
  */
 class SkeinDocument implements vscode.CustomDocument {
   /** The tree from a hot-exit backup, to start this document's session from instead of the file. */
@@ -1608,36 +1702,45 @@ class SkeinEditorProvider implements vscode.CustomEditorProvider<SkeinDocument> 
   }
 
   public resolveCustomEditor(document: SkeinDocument, panel: vscode.WebviewPanel): void {
+    const sessionId = document.sessionId;
     panel.webview.options = { enableScripts: true };
-    skeinEditors.set(document.sessionId, { document, panel });
-    // Only point the iframe at the service if this file is (already) the running session - another
-    // file's session would otherwise show up in this tab while a switch is still being confirmed.
-    panel.webview.html = skeinWebviewHtmlFor(document.sessionId);
+    skeinEditors.set(sessionId, { document, panel });
+    // Shows this file's own session if it's already running (e.g. "New Skein..." started it before
+    // opening the tab), else a placeholder until startSkeinSession gets it going.
+    panel.webview.html = getWebviewHtml(sessionId);
+
+    // Whichever skein tab the user last looked at is the "current" one (see currentSkein).
+    panel.onDidChangeViewState(() => {
+      if (panel.active) {
+        noteSkeinTabActive(sessionId);
+      }
+    });
+    if (panel.active) {
+      noteSkeinTabActive(sessionId);
+    }
 
     panel.onDidDispose(() => {
-      if (skeinEditors.get(document.sessionId)?.panel === panel) {
-        skeinEditors.delete(document.sessionId);
+      if (skeinEditors.get(sessionId)?.panel === panel) {
+        skeinEditors.delete(sessionId);
       }
-      if (activeSessionId === document.sessionId) {
-        stopActiveSession().catch((error) => {
+      const mruIndex = skeinMru.indexOf(sessionId);
+      if (mruIndex >= 0) {
+        skeinMru.splice(mruIndex, 1);
+      }
+      if (runningSkeins.has(sessionId)) {
+        stopSkein(sessionId).catch((error) => {
           vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
         });
+      } else {
+        refreshCurrentSkeinUi();
       }
     });
 
     // Not awaited: starting a session (compile + replay) can take a while, and VS Code shows the
     // tab as loading until this returns.
-    startSkeinSession(document)
-      .catch((error) => {
-        vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
-      })
-      .finally(() => {
-        // If nothing started (a compile error, a missing binary), replace the "Starting..."
-        // placeholder with the service's own "no session" page.
-        if (skeinEditors.get(document.sessionId)?.panel === panel && activeSessionId !== document.sessionId) {
-          refreshSkeinPanel(document.sessionId);
-        }
-      });
+    startSkeinSession(document).catch((error) => {
+      vscode.window.showErrorMessage(error instanceof Error ? error.message : String(error));
+    });
   }
 
   public saveCustomDocument(document: SkeinDocument): Thenable<void> {
@@ -1664,62 +1767,28 @@ function refreshStatusBar(): void {
   if (deactivating) {
     return;
   }
-  if (activeSession && activeSessionId) {
-    const tree = activeSession.getTree();
-    statusBarItem.text = `$(debug-stop) Dialog Skein: ${activeSessionId}.skein (${tree.getEngine()})`;
-    statusBarItem.tooltip = `Seed ${tree.getSeed()} - click to open the Skein panel`;
-    statusBarItem.command = 'dialog-ide.openSkein';
-  } else {
-    statusBarItem.text = '$(play) Dialog Skein';
-    statusBarItem.tooltip = 'No skein session running - click to run the default skein';
-    statusBarItem.command = 'dialog-ide.runDefaultSkein';
-  }
+  const summaries = [...runningSkeins.values()].map((running) => {
+    const tree = running.session.getTree();
+    return { sessionId: running.sessionId, engine: tree.getEngine(), seed: tree.getSeed() };
+  });
+  const state = skeinStatusBar(summaries, currentSkein()?.sessionId);
+  statusBarItem.text = state.text;
+  statusBarItem.tooltip = state.tooltip;
+  statusBarItem.command = state.command;
 }
 
 /**
- * Re-renders a Skein tab's outer html so its iframe (re)loads whatever the service now shows -
- * `sessionId`'s tab, or the running session's if omitted. Called when that session starts or stops.
+ * Re-renders a Skein tab's outer html so its iframe (re)loads whatever it should now show - that
+ * skein's own service if it's running, else a placeholder. Called when its session starts or stops.
  */
-function refreshSkeinPanel(sessionId: string | undefined = activeSessionId): void {
-  if (deactivating || sessionId === undefined) {
+function refreshSkeinPanel(sessionId: string): void {
+  if (deactivating) {
     return;
   }
   const editor = skeinEditors.get(sessionId);
   if (editor) {
-    editor.panel.webview.html = getWebviewHtml(currentSessionDisplay());
+    editor.panel.webview.html = getWebviewHtml(sessionId);
   }
-}
-
-/**
- * The html for a Skein tab that is just opening: the real iframe if its file is already the running
- * session (or none is running, so it shows the "no session" page), else a placeholder - the service
- * only renders the one running session, which would otherwise appear in this other file's tab while
- * a switch is still being confirmed.
- */
-function skeinWebviewHtmlFor(sessionId: string): string {
-  if (activeSession && activeSessionId !== sessionId) {
-    return getWebviewHtml(undefined, false);
-  }
-  return getWebviewHtml(currentSessionDisplay());
-}
-
-interface ActiveSessionDisplay {
-  sessionId: string;
-  engine: EngineType;
-  seed: number;
-}
-
-function currentSessionDisplay(): ActiveSessionDisplay | undefined {
-  if (!activeSession || !activeSessionId) {
-    return undefined;
-  }
-  const tree = activeSession.getTree();
-  return { sessionId: activeSessionId, engine: tree.getEngine(), seed: tree.getSeed() };
-}
-
-/** The panel's own editor-tab title - identifies which .skein file is open, same as any other tab. */
-function panelTitle(active: ActiveSessionDisplay | undefined): string {
-  return active ? `${active.sessionId}.skein` : 'Skein';
 }
 
 /**
@@ -1729,12 +1798,10 @@ function panelTitle(active: ActiveSessionDisplay | undefined): string {
  * http://localhost:* - the iframe's own document still needs "unsafe-inline" style for
  * whatever CSS it carries, but that's scoped to the iframe's origin, not this outer page.
  *
- * Which file is open lives in the panel's own tab title (panelTitle) now, not in an in-page
- * heading or engine/seed line - so the iframe is the entire page, sized to fill it exactly
- * rather than capped at a fraction of the viewport. Session/engine/seed identity and the
- * "no session running" guidance both already render inside the iframe itself (render.ts's
- * navbar, service.ts's NO_ACTIVE_SESSION_FRAGMENT), so nothing is lost by not duplicating
- * either one out here.
+ * Which file is open lives in the panel's own tab title now, not in an in-page heading or
+ * engine/seed line - so the iframe is the entire page, sized to fill it exactly rather than capped
+ * at a fraction of the viewport. Each running skein has its own service, so each tab's iframe
+ * points at its own port; a tab with no running session shows a one-line placeholder instead.
  */
 /**
  * The Skein panel's own webview shell - a thin wrapper whose only real content is an iframe
@@ -1750,13 +1817,13 @@ function panelTitle(active: ActiveSessionDisplay | undefined): string {
  * see, matching the `contributes.keybindings` entry in package.json scoped to
  * `activeCustomEditorId == 'dialog-ide.skeinEditor'`.
  */
-function getWebviewHtml(active: ActiveSessionDisplay | undefined, showService: boolean = true): string {
-  const serviceUrl = skeinService ? `http://localhost:${skeinService.getPort()}/?theme=${currentThemeName()}` : undefined;
-  const body = !showService
-    ? `<p>Starting skein...</p>`
-    : serviceUrl
-      ? `<iframe src="${serviceUrl}"></iframe>`
-      : `<p>Skein service is not running.</p>`;
+function getWebviewHtml(sessionId: string): string {
+  const running = runningSkeins.get(sessionId);
+  const body = running
+    ? `<iframe src="http://localhost:${running.service.getPort()}/?theme=${currentThemeName()}"></iframe>`
+    : startingSkeins.has(sessionId)
+      ? `<p>Starting skein...</p>`
+      : `<p>No skein session running.</p>`;
   const nonce = createNonce();
 
   return `<!DOCTYPE html>
@@ -1764,7 +1831,7 @@ function getWebviewHtml(active: ActiveSessionDisplay | undefined, showService: b
 <head>
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}'; frame-src http://localhost:*; child-src http://localhost:*;" />
-  <title>${panelTitle(active)}</title>
+  <title>${sessionId}.skein</title>
   <style>
     html, body { height: 100%; margin: 0; }
     body { font-family: var(--vscode-font-family); color: var(--vscode-foreground); }
@@ -1844,15 +1911,16 @@ function createNonce(): string {
 /**
  * Opens (or focuses an already-open tab for) file at the given 1-indexed line - the trace
  * panel's click-to-source affordance (see media/js/trace.js's sk.trace.openSource, forwarded
- * here by TraceViewProvider's onDidReceiveMessage). file is relative to the active session's
+ * here by TraceViewProvider's onDidReceiveMessage). file is relative to the current skein's
  * project root, matching trace.ts's parseSource convention (the same convention dgdebug's own
  * trace output uses).
  */
 async function openSourceAtLine(file: string, line: number): Promise<void> {
-  if (!activeProjectRoot) {
+  const projectRoot = currentSkein()?.projectRoot;
+  if (!projectRoot) {
     return;
   }
-  const fullPath = path.isAbsolute(file) ? file : path.join(activeProjectRoot, file);
+  const fullPath = path.isAbsolute(file) ? file : path.join(projectRoot, file);
   const document = await vscode.workspace.openTextDocument(fullPath);
   const editor = await vscode.window.showTextDocument(document, { preview: false });
   const position = new vscode.Position(Math.max(0, line - 1), 0);
@@ -1875,10 +1943,11 @@ async function openSourceAtLine(file: string, line: number): Promise<void> {
 class TraceViewProvider implements vscode.WebviewViewProvider {
   public resolveWebviewView(webviewView: vscode.WebviewView): void {
     webviewView.webview.options = { enableScripts: true };
-    webviewView.webview.html = getTraceWebviewHtml();
     traceWebviewView = webviewView;
+    setTraceViewHtml();
     webviewView.onDidDispose(() => {
       traceWebviewView = undefined;
+      traceViewService = undefined;
     });
 
     webviewView.webview.onDidReceiveMessage((message: unknown) => {
@@ -1912,17 +1981,28 @@ function currentThemeName(): 'light' | 'dark' {
  * thing a reload might otherwise seem to risk) lives server-side and is untouched by it.
  */
 function refreshWebviewThemes(): void {
-  for (const [sessionId, editor] of skeinEditors) {
-    editor.panel.webview.html = skeinWebviewHtmlFor(sessionId);
+  for (const sessionId of skeinEditors.keys()) {
+    refreshSkeinPanel(sessionId);
   }
-  if (traceWebviewView) {
-    traceWebviewView.webview.html = getTraceWebviewHtml();
-  }
+  setTraceViewHtml();
 }
 
-function getTraceWebviewHtml(): string {
-  const serviceUrl = skeinService ? `http://localhost:${skeinService.getPort()}/trace?theme=${currentThemeName()}` : undefined;
-  const body = serviceUrl ? `<iframe src="${serviceUrl}"></iframe>` : `<p>Skein service is not running.</p>`;
+/**
+ * (Re)points the Trace panel at the current skein's service - see currentSkein, and
+ * refreshCurrentSkeinUi for when that changes. Always re-renders, so it also serves as the theme refresh.
+ */
+function setTraceViewHtml(): void {
+  if (deactivating || !traceWebviewView) {
+    return;
+  }
+  traceViewService = currentSkein()?.service;
+  traceWebviewView.webview.html = getTraceWebviewHtml(traceViewService);
+}
+
+function getTraceWebviewHtml(service: SkeinService | undefined): string {
+  const body = service
+    ? `<iframe src="http://localhost:${service.getPort()}/trace?theme=${currentThemeName()}"></iframe>`
+    : `<p>No skein session running.</p>`;
   const nonce = createNonce();
 
   return `<!DOCTYPE html>
