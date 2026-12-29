@@ -122,6 +122,11 @@ export function serializeTree(tree: SkeinTree): string {
     `seed: ${tree.getSeed()}`,
     `engine: ${tree.getEngine()}`
   ];
+  // Only written when on (like a knot's `locked`), so skeins that never use it are unchanged.
+  // dialog-tool's reader ignores header keys it doesn't know, so this stays loadable there.
+  if (tree.getFixedWidth()) {
+    lines.push('fixed-width: true');
+  }
 
   const knots = tree.getAllKnots().sort((a, b) => a.id - b.id);
   for (const knot of knots) {
@@ -169,7 +174,7 @@ export function deserializeTree(content: string): SkeinTree {
     });
   }
 
-  return SkeinTree.fromKnots(engine, seed, wireKnots);
+  return SkeinTree.fromKnots(engine, seed, wireKnots, header['fixed-width']?.trim() === 'true');
 }
 
 /**

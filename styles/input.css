@@ -183,6 +183,11 @@ summary {
   -webkit-mask-image: url('/icons/cpu-chip-solid.svg');
 }
 
+.icon-fixed-width {
+  mask-image: url('/icons/fixed-width.svg');
+  -webkit-mask-image: url('/icons/fixed-width.svg');
+}
+
 .icon-trace {
   mask-image: url('/icons/bug-ant-solid.svg');
   -webkit-mask-image: url('/icons/bug-ant-solid.svg');

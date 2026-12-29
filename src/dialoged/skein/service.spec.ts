@@ -56,6 +56,7 @@ function createFakeSession(
     undoCount: 0,
     redoCount: 0,
     toggleShowDynamicStateCount: 0,
+    toggleFixedWidthCount: 0,
     traceKnot: [] as number[],
     traceStartupCount: 0
   };
@@ -224,6 +225,11 @@ function createFakeSession(
     toggleShowDynamicState: () => {
       calls.toggleShowDynamicStateCount++;
       showDynamicState = !showDynamicState;
+      emit();
+    },
+    toggleFixedWidth: () => {
+      calls.toggleFixedWidthCount++;
+      tree = tree.setFixedWidth(!tree.getFixedWidth());
       emit();
     },
     getProjectRoot: () => options.getProjectRoot?.() ?? '/fake/project/root',
@@ -1638,6 +1644,25 @@ describe('SkeinService', () => {
       expect(res.status).toBe(204);
       expect(fake.calls.toggleShowDynamicStateCount).toBe(1);
       expect(fake.getShowDynamicState()).toBe(true);
+    });
+  });
+
+  describe('POST /actions/toggle-fixed-width', () => {
+    it('400s when no session is active', async () => {
+      const res = await post(`http://localhost:${service.getPort()}/actions/toggle-fixed-width`, {});
+      expect(res.status).toBe(400);
+    });
+
+    it('calls session.toggleFixedWidth and returns 204, with no knotId required', async () => {
+      const tree = SkeinTree.newTree('dgdebug', 1);
+      const fake = createFakeSession(tree);
+      service.setActiveSession(fake as unknown as SkeinSession, 'default');
+
+      const res = await post(`http://localhost:${service.getPort()}/actions/toggle-fixed-width`, {});
+
+      expect(res.status).toBe(204);
+      expect(fake.calls.toggleFixedWidthCount).toBe(1);
+      expect(fake.getTree().getFixedWidth()).toBe(true);
     });
   });
 

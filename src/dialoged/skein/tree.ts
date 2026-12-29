@@ -168,6 +168,12 @@ export class SkeinTree {
   // a knot's response/state does - re-running a command is a structural edit (runCommand pushes an
   // undo snapshot), and its freshly captured dynamic state should roll back with it.
   private readonly dynamicStates: Map<number, DynamicState>;
+  // Whether the transcript forces every knot's response into a fixed-width font (for games that
+  // draw maps/diagrams with character graphics). Unlike collapsedKnotIds/dynamicStates above, this
+  // IS persisted - as the `fixed-width: true` header line (see persistence.ts) - so it's a
+  // per-skein setting that travels with the file. Not an undoable edit, though: SkeinSession's
+  // undo/redo carry the current value across rather than restoring an old one.
+  private readonly fixedWidth: boolean;
 
   private constructor(
     engine: 'dgdebug' | 'frotz' | 'frotz-release',
@@ -176,8 +182,10 @@ export class SkeinTree {
     knotStates: Map<number, KnotState>,
     activeKnotId: number | null,
     collapsedKnotIds: Set<number>,
-    dynamicStates: Map<number, DynamicState>
+    dynamicStates: Map<number, DynamicState>,
+    fixedWidth: boolean
   ) {
+    this.fixedWidth = fixedWidth;
     this.engine = engine;
     this.seed = seed;
     this.knots = knots;
@@ -219,7 +227,8 @@ export class SkeinTree {
       Map<number, KnotState>().set(0, initialState),
       0,
       Set<number>(),
-      Map<number, DynamicState>()
+      Map<number, DynamicState>(),
+      false
     );
   }
 
@@ -270,7 +279,7 @@ export class SkeinTree {
       .set(parentId, updatedParentState);
     knotStates = SkeinTree.propagateTreeState(knots, knotStates, parentId);
 
-    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -291,7 +300,7 @@ export class SkeinTree {
     const knots = this.knots.set(id, updatedKnot);
     const knotStates = SkeinTree.propagateOwnStateChange(knots, this.knotStates, id, updatedKnot);
 
-    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -311,7 +320,7 @@ export class SkeinTree {
     const knots = this.knots.set(id, updatedKnot);
     const knotStates = SkeinTree.propagateOwnStateChange(knots, this.knotStates, id, updatedKnot);
 
-    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -338,7 +347,7 @@ export class SkeinTree {
     const knots = this.knots.set(id, updatedKnot);
     const knotStates = SkeinTree.propagateOwnStateChange(knots, this.knotStates, id, updatedKnot);
 
-    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -395,7 +404,7 @@ export class SkeinTree {
       knotStates = SkeinTree.propagateTreeState(knots, knotStates, knot.parentId);
     }
 
-    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, collapsedKnotIds, dynamicStates);
+    return new SkeinTree(this.engine, this.seed, knots, knotStates, this.activeKnotId, collapsedKnotIds, dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -442,7 +451,8 @@ export class SkeinTree {
       knotStates,
       this.activeKnotId,
       this.collapsedKnotIds.remove(id),
-      this.dynamicStates.delete(id)
+      this.dynamicStates.delete(id),
+      this.fixedWidth
     );
   }
 
@@ -514,7 +524,7 @@ export class SkeinTree {
 
       const otherId = children.find((cid) => cid !== newId && knots.get(cid)!.command === command) ?? null;
       if (otherId !== null) {
-        const merged = new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates)
+        const merged = new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates, this.fixedWidth)
           .mergeSiblingInto(newId, otherId);
         knots = merged.knots;
         knotStates = merged.knotStates;
@@ -530,7 +540,7 @@ export class SkeinTree {
     // ancestors in one pass.
     knotStates = SkeinTree.propagateTreeState(knots, knotStates, newId);
 
-    return new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates);
+    return new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -556,7 +566,7 @@ export class SkeinTree {
       label
     };
 
-    return new SkeinTree(this.engine, this.seed, this.knots.set(id, updatedKnot), this.knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, this.knots.set(id, updatedKnot), this.knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -584,7 +594,7 @@ export class SkeinTree {
     }
 
     return new SkeinTree(this.engine, this.seed, this.knots.set(id, { ...knot, marker }),
-      this.knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates);
+      this.knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -619,7 +629,7 @@ export class SkeinTree {
       const parentState = knotStates.get(knot.parentId)!;
       const otherId = parentState.children.find((cid) => cid !== id && knots.get(cid)!.command === command) ?? null;
       if (otherId !== null) {
-        const merged = new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates)
+        const merged = new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates, this.fixedWidth)
           .mergeSiblingInto(id, otherId);
         knots = merged.knots;
         knotStates = merged.knotStates;
@@ -631,7 +641,7 @@ export class SkeinTree {
       }
     }
 
-    return new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates);
+    return new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -671,7 +681,7 @@ export class SkeinTree {
       const matchedKeepChildId = keepState.children.find((cid) => knots.get(cid)!.command === otherChildCommand) ?? null;
 
       if (matchedKeepChildId !== null) {
-        const merged = new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates)
+        const merged = new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates, this.fixedWidth)
           .mergeSiblingInto(matchedKeepChildId, otherChildId);
         knots = merged.knots;
         knotStates = merged.knotStates;
@@ -709,7 +719,7 @@ export class SkeinTree {
     );
     knotStates = knotStates.set(keepId, { ...keepState, treeState });
 
-    return new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates);
+    return new SkeinTree(this.engine, this.seed, knots, knotStates, activeKnotId, collapsedKnotIds, dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -746,7 +756,7 @@ export class SkeinTree {
       locked
     };
 
-    return new SkeinTree(this.engine, this.seed, this.knots.set(id, updatedKnot), this.knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, this.knots.set(id, updatedKnot), this.knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -792,7 +802,8 @@ export class SkeinTree {
       this.knotStates,
       this.activeKnotId,
       this.collapsedKnotIds,
-      this.dynamicStates.set(id, state)
+      this.dynamicStates.set(id, state),
+      this.fixedWidth
     );
   }
 
@@ -1049,7 +1060,8 @@ export class SkeinTree {
   public static fromKnots(
     engine: 'dgdebug' | 'frotz' | 'frotz-release',
     seed: number,
-    wireKnots: WireKnot[]
+    wireKnots: WireKnot[],
+    fixedWidth: boolean = false
   ): SkeinTree {
     const sorted = [...wireKnots].sort((a, b) => a.id - b.id);
 
@@ -1096,7 +1108,7 @@ export class SkeinTree {
     // collapsedKnotIds always starts empty on rebuild-from-file - presentation state, not
     // persisted (see WireKnot/the field's own doc comment), matching dialog-tool's own
     // expanded-ids being recomputed at load time rather than read from the file.
-    return new SkeinTree(engine, seed, knots, knotStates, activeKnotId, Set<number>(), Map<number, DynamicState>());
+    return new SkeinTree(engine, seed, knots, knotStates, activeKnotId, Set<number>(), Map<number, DynamicState>(), fixedWidth);
   }
 
   /**
@@ -1125,6 +1137,28 @@ export class SkeinTree {
    */
   public getSeed(): number {
     return this.seed;
+  }
+
+  /** Whether the transcript forces every response into a fixed-width font (persisted in the .skein header). */
+  public getFixedWidth(): boolean {
+    return this.fixedWidth;
+  }
+
+  /** Returns this tree with the fixed-width transcript setting changed (or this tree itself if unchanged). */
+  public setFixedWidth(fixedWidth: boolean): SkeinTree {
+    if (fixedWidth === this.fixedWidth) {
+      return this;
+    }
+    return new SkeinTree(
+      this.engine,
+      this.seed,
+      this.knots,
+      this.knotStates,
+      this.activeKnotId,
+      this.collapsedKnotIds,
+      this.dynamicStates,
+      fixedWidth
+    );
   }
 
   /**
@@ -1189,7 +1223,7 @@ export class SkeinTree {
    * Set active knot ID
    */
   public setActiveKnotId(id: number | null): SkeinTree {
-    return new SkeinTree(this.engine, this.seed, this.knots, this.knotStates, id, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, this.knots, this.knotStates, id, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -1230,7 +1264,7 @@ export class SkeinTree {
         knotStates = knotStates.set(parentId, { ...parentState, selectedChild: childId });
       }
     }
-    return new SkeinTree(this.engine, this.seed, this.knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, this.knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -1250,7 +1284,7 @@ export class SkeinTree {
       knotStates = knotStates.set(currentId, { ...state, selectedChild: childId });
       currentId = childId;
     }
-    return new SkeinTree(this.engine, this.seed, this.knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, this.knots, knotStates, this.activeKnotId, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -1272,7 +1306,7 @@ export class SkeinTree {
     const state = afterPath.knotStates.get(id)!;
     const knotStates =
       state.selectedChild === null ? afterPath.knotStates : afterPath.knotStates.set(id, { ...state, selectedChild: null });
-    return new SkeinTree(this.engine, this.seed, this.knots, knotStates, id, this.collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, this.knots, knotStates, id, this.collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /**
@@ -1299,7 +1333,7 @@ export class SkeinTree {
     const activeKnotId =
       collapsing && this.activeKnotId !== null && this.isDescendantOf(this.activeKnotId, id) ? id : this.activeKnotId;
 
-    return new SkeinTree(this.engine, this.seed, this.knots, this.knotStates, activeKnotId, collapsedKnotIds, this.dynamicStates);
+    return new SkeinTree(this.engine, this.seed, this.knots, this.knotStates, activeKnotId, collapsedKnotIds, this.dynamicStates, this.fixedWidth);
   }
 
   /** Whether id is a strict descendant of ancestorId (walks up via parentId; false for id === ancestorId). */

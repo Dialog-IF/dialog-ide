@@ -1272,3 +1272,47 @@ describe('SkeinTree.visibleKnotIdsForMarkerFilter', () => {
     expect(visible.has(1)).toBe(true); // included as an ancestor of the match, despite its own marker being a different color
   });
 });
+
+describe('SkeinTree fixed-width setting', () => {
+  const r = (text: string) => ({ text, inputType: 'line' as const });
+
+  it('is off for a new tree', () => {
+    expect(SkeinTree.newTree('dgdebug', 1).getFixedWidth()).toBe(false);
+  });
+
+  it('setFixedWidth returns a new tree, leaving the original untouched, and the same tree when unchanged', () => {
+    const tree = SkeinTree.newTree('dgdebug', 1);
+    const fixed = tree.setFixedWidth(true);
+
+    expect(fixed).not.toBe(tree);
+    expect(fixed.getFixedWidth()).toBe(true);
+    expect(tree.getFixedWidth()).toBe(false);
+    expect(fixed.setFixedWidth(true)).toBe(fixed);
+  });
+
+  it('survives every kind of edit/navigation that builds a new tree', () => {
+    const base = SkeinTree.newTree('dgdebug', 1).setFixedWidth(true);
+    const edited = [
+      base.addChild(0, 'look', r('a')),
+      base.addChild(0, 'look', r('a')).blessKnot(1),
+      base.addChild(0, 'look', r('a')).blessTranscript(1),
+      base.addChild(0, 'look', r('a')).updateKnotResponse(1, r('b')),
+      base.addChild(0, 'look', r('a')).updateKnotCommandAndResponse(1, 'x', r('b')),
+      base.addChild(0, 'look', r('a')).renameCommand(1, 'x'),
+      base.addChild(0, 'look', r('a')).setLabel(1, 'L'),
+      base.addChild(0, 'look', r('a')).setMarker(1, 2),
+      base.addChild(0, 'look', r('a')).setLockStatus(1, true),
+      base.addChild(0, 'look', r('a')).updateDynamicState(1, { flags: [], vars: [] } as unknown as DynamicState),
+      base.addChild(0, 'look', r('a')).insertParent(1, 'wait', r('w')),
+      base.addChild(0, 'look', r('a')).deleteKnot(1),
+      base.addChild(0, 'look', r('a')).spliceKnot(1),
+      base.addChild(0, 'look', r('a')).selectKnot(0),
+      base.addChild(0, 'look', r('a')).selectForNewChild(0),
+      base.addChild(0, 'look', r('a')).setActiveKnotId(0),
+      base.addChild(0, 'look', r('a')).toggleCollapsed(0)
+    ];
+    for (const tree of edited) {
+      expect(tree.getFixedWidth()).toBe(true);
+    }
+  });
+});
