@@ -3,6 +3,7 @@
 ## 0.8.0 - Unreleased
 
 - Run more than one skein at a time (one per tab); the Trace panel, status bar and Open/Stop/Save Skein follow the most recently used one
+- Add a "Show Complete State…" knot-menu item (⌥S) that lists every flag and variable true at a knot, with a text filter and toggles for global flags, per-object flags, global variables, and per-object variables
 - Add a navbar "Fixed Width" toggle that shows every transcript response in a fixed-width font (for character-graphics maps); the setting is saved in the `.skein` file
 - Save now shows a "Saved" (or error) notification, and in `dgbuild new-skein`/`open-skein` the "unsaved changes" marker clears afterward
 

@@ -64,6 +64,35 @@ describe('renderKnotMenu', () => {
     });
   });
 
+  describe('Dynamic State item', () => {
+    const itemOf = (html: string): string => html.split('>Show Complete State&hellip;</button>')[0].split('<li').pop()!;
+
+    it('posts to dynamic-state-open with the knot id, on root and non-root knots alike', () => {
+      for (const id of [0, 3]) {
+        const html = renderKnotMenu(id, true, true, '/actions/open-transcript-menu');
+        expect(itemOf(html)).toContain(`data-on:click="$knotId = ${id}; @post('/actions/dynamic-state-open')"`);
+        expect(itemOf(html)).not.toContain('disabled');
+      }
+    });
+
+    it('shows the ⌥S hint only on the active knot', () => {
+      expect(itemOf(renderKnotMenu(3, true, true, '/actions/open-transcript-menu', true))).toContain('title="Show Complete State (⌥S)"');
+      expect(itemOf(renderKnotMenu(3, true, true, '/actions/open-transcript-menu', false))).not.toContain('⌥S');
+    });
+
+    it('is disabled, with an explanatory title, for a non-dgdebug engine', () => {
+      const html = renderKnotMenu(3, true, true, '/actions/open-transcript-menu', false, null, null, 'compact', false, 'frotz');
+      expect(itemOf(html)).toContain('menu-disabled');
+      expect(itemOf(html)).toContain(' disabled');
+      expect(itemOf(html)).toContain('title="Dynamic state requires the dgdebug engine"');
+    });
+
+    it('is not disabled for a keystroke-reached knot (the dialog falls back to the ancestor state)', () => {
+      const html = renderKnotMenu(3, true, true, '/actions/open-transcript-menu', false, null, null, 'compact', true);
+      expect(itemOf(html)).not.toContain('disabled');
+    });
+  });
+
   describe('Insert Parent item', () => {
     it('posts to the modal for a non-root knot', () => {
       const html = renderKnotMenu(3, true, true, '/actions/open-transcript-menu');

@@ -10,7 +10,8 @@ import { IGrammar } from 'vscode-textmate';
 import { SkeinSession, SpineDirection, SeekableStatus, normalizeCommand } from './session';
 import { DialogCompileError } from './compile-error';
 import { KnotLockedError, LabelConflictError, SkeinTree, isValidMarker } from './tree';
-import { renderApp, renderPage, SessionDisplayInfo } from './ui/render';
+import { DYNAMIC_KINDS, DynamicKind } from './dynamic';
+import { renderApp, renderPage, DynamicViewState, SessionDisplayInfo } from './ui/render';
 import { searchKnots, SearchResults } from './search';
 import { renderTraceApp, renderTracePage, CurrentTraceState } from './ui/traceRender';
 import { ProgressHost, ProgressReporter, CancellationToken } from './progress';
@@ -221,6 +222,15 @@ export class SkeinService implements ProgressHost {
   // sendPatch rather than cached here. Reset on session switch (see setActiveSession) so a new
   // session doesn't inherit a stale query with nothing behind it yet.
   private searchQuery = '';
+  // The full dynamic-state dialog (ui/dynamic-modal.ts) - pure UI state like searchQuery, never on
+  // the session/tree. dynamicViewKnotId is which knot it's open on (null = closed); the filter text
+  // and enabled categories are kept separately and deliberately survive closing it (and a session
+  // switch), so a search can be repeated at another knot - and so they always match the client's
+  // own bound `dynFilter` signal, which isn't reset by any of that either. Only dynamicViewKnotId
+  // is cleared on session switch (see setActiveSession): the knot it points at doesn't exist there.
+  private dynamicViewKnotId: number | null = null;
+  private dynamicFilter = '';
+  private dynamicKinds: ReadonlySet<DynamicKind> = new Set(DYNAMIC_KINDS);
   // True for the window between a trace-knot/trace-startup request landing and its result coming
   // back (a real replay plus a real dgdebug round trip - can take a few seconds) - broadcast
   // before doing any of that work so the panel shows a spinner immediately, rather than looking
@@ -352,8 +362,16 @@ export class SkeinService implements ProgressHost {
     // Same reasoning: a query typed against a previous session's tree has nothing to match
     // against here, so don't carry it over.
     this.searchQuery = '';
+    this.dynamicViewKnotId = null;
 
     this.broadcast();
+  }
+
+  /** The dynamic-state dialog's current state for renderApp/renderPage, or null when it's closed. */
+  private currentDynamicView(): DynamicViewState | null {
+    return this.dynamicViewKnotId === null
+      ? null
+      : { knotId: this.dynamicViewKnotId, filter: this.dynamicFilter, enabledKinds: this.dynamicKinds };
   }
 
   private currentDisplayInfo(): SessionDisplayInfo | undefined {
@@ -409,7 +427,8 @@ export class SkeinService implements ProgressHost {
           this.searchQuery,
           this.currentSearchResults(),
           this.activeSession?.getMarkerFilter() ?? null,
-          themeFromQuery(url)
+          themeFromQuery(url),
+          this.currentDynamicView()
         )
       );
       return;
@@ -589,6 +608,26 @@ export class SkeinService implements ProgressHost {
 
     if (req.method === 'POST' && url.pathname === '/actions/toggle-dynamic-state') {
       await this.handleToggleDynamicState(req, res);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/actions/dynamic-state-open') {
+      await this.handleDynamicStateOpen(req, res);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/actions/dynamic-state-filter') {
+      await this.handleDynamicStateFilter(req, res);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/actions/dynamic-state-toggle-kind') {
+      await this.handleDynamicStateToggleKind(req, res);
+      return;
+    }
+
+    if (req.method === 'POST' && url.pathname === '/actions/dynamic-state-close') {
+      await this.handleDynamicStateClose(req, res);
       return;
     }
 
@@ -1320,6 +1359,83 @@ export class SkeinService implements ProgressHost {
   }
 
   /**
+   * POST /actions/dynamic-state-open - {knotId}, the knot menu's "Show Complete State…" item (a $knotId
+   * signal) or main.js's ⌥S accelerator (an explicit body). Opens the full dynamic-state dialog
+   * (ui/dynamic-modal.ts) on that knot. Pure UI state on this class, like handleSearch - the
+   * session is only asked to close any open knot menu first, since a menu's popover renders in the
+   * browser's top layer and would otherwise stay painted over the dialog. A non-dgdebug engine has
+   * no @dynamic at all (the menu item is disabled there; this is the matching guard for the
+   * accelerator), so that's a silent no-op rather than an error, as is an unknown knotId.
+   */
+  private async handleDynamicStateOpen(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    if (!this.activeSession) {
+      res.writeHead(400);
+      res.end();
+      return;
+    }
+
+    const knotId = parseKnotId(parseJsonBody(await readRequestBody(req)));
+    const tree = this.activeSession.getTree();
+    if (knotId !== null && tree.getEngine() === 'dgdebug' && tree.getKnot(knotId)) {
+      this.activeSession.closeAllMenus();
+      this.dynamicViewKnotId = knotId;
+      this.broadcast();
+    }
+
+    res.writeHead(204);
+    res.end();
+  }
+
+  /**
+   * POST /actions/dynamic-state-filter - {dynFilter}, the dialog's text field (data-bind="dynFilter"
+   * puts it in every @post()'s body under that exact name, like handleSearch's searchQuery).
+   */
+  private async handleDynamicStateFilter(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const payload = parseJsonBody(await readRequestBody(req));
+    this.dynamicFilter = typeof payload.dynFilter === 'string' ? payload.dynFilter : '';
+
+    this.broadcast();
+    res.writeHead(204);
+    res.end();
+  }
+
+  /**
+   * POST /actions/dynamic-state-toggle-kind - {dynKind}, one of dynamic.ts's four DynamicKinds: flips
+   * whether that category is listed. The server toggles (rather than the client sending the new
+   * checked value) so the re-rendered `checked` attribute is always the single source of truth. An
+   * unrecognized kind is a 400.
+   */
+  private async handleDynamicStateToggleKind(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    const { dynKind } = parseJsonBody(await readRequestBody(req));
+    const kind = DYNAMIC_KINDS.find((candidate) => candidate === dynKind);
+    if (!kind) {
+      res.writeHead(400);
+      res.end();
+      return;
+    }
+
+    const next = new Set(this.dynamicKinds);
+    if (!next.delete(kind)) {
+      next.add(kind);
+    }
+    this.dynamicKinds = next;
+
+    this.broadcast();
+    res.writeHead(204);
+    res.end();
+  }
+
+  /** POST /actions/dynamic-state-close - no body. Escape, ✕, Close and the backdrop all post here. */
+  private async handleDynamicStateClose(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    await readRequestBody(req);
+    this.dynamicViewKnotId = null;
+
+    this.broadcast();
+    res.writeHead(204);
+    res.end();
+  }
+
+  /**
    * POST /actions/toggle-fixed-width - no body. The navbar's fixed-width toggle (render.ts's
    * renderNavbar); flips session.ts's toggleFixedWidth, a per-skein setting saved in the .skein
    * file's header (so, unlike toggle-dynamic-state, it does change the tree and marks it dirty).
@@ -1707,7 +1823,8 @@ export class SkeinService implements ProgressHost {
             this.activeSession!.getShowDynamicState(),
             this.searchQuery,
             this.currentSearchResults(),
-            this.activeSession!.getMarkerFilter()
+            this.activeSession!.getMarkerFilter(),
+            this.currentDynamicView()
           )
         : NO_ACTIVE_SESSION_FRAGMENT;
     const dataLines = html

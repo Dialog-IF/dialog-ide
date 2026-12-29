@@ -138,6 +138,7 @@ knot is active. The keyboard shortcut shown for each item applies to the *active
 | New Child | Starts a new command from this knot — the time-travel action. | kbd:[⌥A]
 | Replay to Here | Re-runs root-to-here and checks each response against what is blessed. | kbd:[⌥R]
 | Trace | Opens the Trace panel for this knot. On the root, traces game startup. | kbd:[⌥T]
+| Show Complete State... | Lists every flag and variable true at this knot, with a filter. `dgdebug` only; see xref:dynamic-state-and-trace.adoc[]. | kbd:[⌥S]
 | Edit Label... | Sets, changes, or clears the knot's label. | kbd:[⌥L]
 | _marker swatches_ | Sets one of four marker colours, or clears the marker. | —
 | Edit Command... | Changes this knot's command text. | kbd:[⌥E]
@@ -147,7 +148,8 @@ knot is active. The keyboard shortcut shown for each item applies to the *active
 | Delete | Deletes this knot and everything beneath it. | kbd:[⌥D]
 |===
 
-On the root knot every item is disabled except Trace, which becomes "trace startup". Trace and
+On the root knot every item is disabled except Trace, which becomes "trace startup", and Dynamic
+State, which shows the state after startup. Trace and
 Insert Parent are also unavailable on a knot reached through a keystroke prompt. Delete refuses,
 with a brief error, if the knot or any descendant is locked or labelled.
 

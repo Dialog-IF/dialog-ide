@@ -1685,6 +1685,105 @@ describe('SkeinService', () => {
     });
   });
 
+  describe('dynamic-state dialog routes (/actions/dynamic-state-open, -filter, -toggle-kind, -close)', () => {
+    function treeWithState(engine: 'dgdebug' | 'frotz' = 'dgdebug'): SkeinTree {
+      return SkeinTree.newTree(engine, 1)
+        .addChild(0, 'take lamp', { text: 'Taken.\n', inputType: 'line' }) // id 1
+        .updateDynamicState(1, {
+          flags: new Set(['(#lamp is lit)', '(game started)']),
+          vars: {},
+          kinds: { '(#lamp is lit)': 'object-flag', '(game started)': 'global-flag' }
+        });
+    }
+
+    async function page(): Promise<string> {
+      return (await get(`http://localhost:${service.getPort()}/`)).body;
+    }
+
+    const url = (route: string) => `http://localhost:${service.getPort()}/actions/${route}`;
+
+    it('is not rendered until opened', async () => {
+      service.setActiveSession(createFakeSession(treeWithState()) as unknown as SkeinSession, 'default');
+      expect(await page()).not.toContain('id="dynamic-state-modal"');
+    });
+
+    it('open: renders the dialog for the knot, closing any open knot menu first', async () => {
+      const fake = createFakeSession(treeWithState());
+      service.setActiveSession(fake as unknown as SkeinSession, 'default');
+
+      const res = await post(url('dynamic-state-open'), { knotId: 1 });
+
+      expect(res.status).toBe(204);
+      expect(fake.calls.closeAllMenusCount).toBe(1);
+      const html = await page();
+      expect(html).toContain('id="dynamic-state-modal"');
+      expect(html).toContain('Dynamic State — after &quot;take lamp&quot;');
+      expect(html).toContain('(#lamp is lit)');
+      expect(html).toContain('2 of 2 shown');
+    });
+
+    it('open: 400s with no active session; ignores an unknown knot, a missing knotId, and a non-dgdebug engine', async () => {
+      expect((await post(url('dynamic-state-open'), { knotId: 1 })).status).toBe(400);
+
+      service.setActiveSession(createFakeSession(treeWithState()) as unknown as SkeinSession, 'default');
+      expect((await post(url('dynamic-state-open'), { knotId: 99 })).status).toBe(204);
+      expect((await post(url('dynamic-state-open'), {})).status).toBe(204);
+      expect(await page()).not.toContain('id="dynamic-state-modal"');
+
+      service.setActiveSession(createFakeSession(treeWithState('frotz')) as unknown as SkeinSession, 'default');
+      expect((await post(url('dynamic-state-open'), { knotId: 1 })).status).toBe(204);
+      expect(await page()).not.toContain('id="dynamic-state-modal"');
+    });
+
+    it('filter: narrows the listing and is echoed back into the field', async () => {
+      service.setActiveSession(createFakeSession(treeWithState()) as unknown as SkeinSession, 'default');
+      await post(url('dynamic-state-open'), { knotId: 1 });
+
+      expect((await post(url('dynamic-state-filter'), { dynFilter: 'LAMP' })).status).toBe(204);
+
+      const html = await page();
+      expect(html).toContain('value="LAMP"');
+      expect(html).toContain('1 of 2 shown');
+      expect(html).not.toContain('>(game started)<');
+    });
+
+    it('toggle-kind: flips a category off and on, and 400s on an unknown kind', async () => {
+      service.setActiveSession(createFakeSession(treeWithState()) as unknown as SkeinSession, 'default');
+      await post(url('dynamic-state-open'), { knotId: 1 });
+
+      expect((await post(url('dynamic-state-toggle-kind'), { dynKind: 'object-flag' })).status).toBe(204);
+      expect(await page()).toContain('1 of 2 shown'); // (#lamp is lit) hidden
+
+      await post(url('dynamic-state-toggle-kind'), { dynKind: 'object-flag' });
+      expect(await page()).toContain('2 of 2 shown');
+
+      expect((await post(url('dynamic-state-toggle-kind'), { dynKind: 'bogus' })).status).toBe(400);
+      expect((await post(url('dynamic-state-toggle-kind'), {})).status).toBe(400);
+    });
+
+    it('close: removes the dialog, but the filter and categories persist for the next opening', async () => {
+      service.setActiveSession(createFakeSession(treeWithState()) as unknown as SkeinSession, 'default');
+      await post(url('dynamic-state-open'), { knotId: 1 });
+      await post(url('dynamic-state-filter'), { dynFilter: 'lamp' });
+
+      expect((await post(url('dynamic-state-close'), {})).status).toBe(204);
+      expect(await page()).not.toContain('id="dynamic-state-modal"');
+
+      await post(url('dynamic-state-open'), { knotId: 1 });
+      expect(await page()).toContain('value="lamp"');
+    });
+
+    it('is dropped (but the filter kept) when the active session changes', async () => {
+      service.setActiveSession(createFakeSession(treeWithState()) as unknown as SkeinSession, 'default');
+      await post(url('dynamic-state-open'), { knotId: 1 });
+      await post(url('dynamic-state-filter'), { dynFilter: 'lamp' });
+
+      service.setActiveSession(createFakeSession(treeWithState()) as unknown as SkeinSession, 'other');
+
+      expect(await page()).not.toContain('id="dynamic-state-modal"');
+    });
+  });
+
   describe('POST /actions/toggle-fixed-width', () => {
     it('400s when no session is active', async () => {
       const res = await post(`http://localhost:${service.getPort()}/actions/toggle-fixed-width`, {});

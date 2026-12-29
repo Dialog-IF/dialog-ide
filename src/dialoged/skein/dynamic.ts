@@ -15,10 +15,28 @@ import { stripAnsi } from './ui/ansi';
  *   for "$". Global vars are keyed by their raw (unflattened) pattern; per-object vars are
  *   keyed by the pattern with just the object name substituted - this asymmetry matches
  *   dialog-tool's own keying, preserved here for fidelity rather than "fixed".
+ * - kinds: which of the four @dynamic sections each entry came from, keyed by the entry's own
+ *   displayed text (a flag string, or a var's value string - i.e. exactly what flags/vars.values
+ *   hold). Used only by the full-state dialog's category toggles (ui/dynamic-modal.ts); diff()
+ *   ignores it. Optional because only parse() produces it - an entry with no recorded kind falls
+ *   back to kindOf()'s default.
  */
 export interface DynamicState {
   flags: Set<string>;
   vars: Record<string, string>;
+  kinds?: Record<string, DynamicKind>;
+}
+
+/** Which @dynamic section an entry came from - the four categories the full-state dialog can toggle. */
+export type DynamicKind = 'global-flag' | 'object-flag' | 'global-var' | 'object-var';
+
+/** Every DynamicKind, in @dynamic's own section order. */
+export const DYNAMIC_KINDS: readonly DynamicKind[] = ['global-flag', 'object-flag', 'global-var', 'object-var'];
+
+/** One displayed predicate in the full-state listing. */
+export interface DynamicEntry {
+  text: string;
+  kind: DynamicKind;
 }
 
 /**
@@ -54,6 +72,50 @@ function fill(pattern: string, ...values: string[]): string {
   return values.reduce((acc, value) => acc.replace('$', () => value), pattern);
 }
 
+/** Sorts predicates the way dialog-tool's app.clj compare-pred does: ignoring "#" (object-id disambiguator) characters, so e.g. "orb#2" sorts next to "orb#1" rather than after every non-numbered name. */
+export function comparePred(a: string, b: string): number {
+  return a.replace(/#/g, '').localeCompare(b.replace(/#/g, ''));
+}
+
+/**
+ * Every entry in a state as a flat list of displayed text + kind - exactly the strings the
+ * per-knot change chips show (including the synthetic "($ is $ $)" location predicate parse()
+ * derives), so the full-state dialog and the chips can never disagree about formatting. Sorted
+ * with comparePred. An entry whose kind wasn't recorded (a state not produced by parse()) is
+ * treated as a per-object flag/var, the more common of each pair.
+ */
+export function dynamicEntries(state: DynamicState): DynamicEntry[] {
+  const kinds = state.kinds ?? {};
+  const entries: DynamicEntry[] = [];
+  for (const text of state.flags) {
+    entries.push({ text, kind: kinds[text] ?? 'object-flag' });
+  }
+  for (const text of Object.values(state.vars)) {
+    entries.push({ text, kind: kinds[text] ?? 'object-var' });
+  }
+  return entries.sort((a, b) => comparePred(a.text, b.text));
+}
+
+/**
+ * Narrows entries to the enabled kinds whose text contains every whitespace-separated term of
+ * filterText (case-insensitive substring match on the displayed text). Preserves entries' order.
+ * A blank filter matches everything of an enabled kind.
+ */
+export function filterDynamicEntries(
+  entries: readonly DynamicEntry[],
+  filterText: string,
+  enabledKinds: ReadonlySet<DynamicKind>
+): DynamicEntry[] {
+  const terms = filterText.toLowerCase().split(/\s+/).filter((term) => term !== '');
+  return entries.filter((entry) => {
+    if (!enabledKinds.has(entry.kind)) {
+      return false;
+    }
+    const text = entry.text.toLowerCase();
+    return terms.every((term) => text.includes(term));
+  });
+}
+
 /**
  * Dynamic output processor: parses @dynamic responses and diffs the results.
  */
@@ -77,6 +139,7 @@ export class DynamicProcessor {
   public parse(response: string): DynamicState {
     const flags = new Set<string>();
     const vars: Record<string, string> = {};
+    const kinds: Record<string, DynamicKind> = {};
     const parents: Array<[string, string]> = [];
     const relations = new Map<string, string>();
 
@@ -105,6 +168,7 @@ export class DynamicProcessor {
             const match = FACT_VALUE_RE.exec(line);
             if (match && match[2].startsWith('on')) {
               flags.add(match[1]);
+              kinds[match[1]] = 'global-flag';
             }
             break;
           }
@@ -113,6 +177,7 @@ export class DynamicProcessor {
             const match = FACT_VALUE_RE.exec(line);
             if (match && match[2] !== '<unset>') {
               vars[match[1]] = fill(match[1], match[2]);
+              kinds[vars[match[1]]] = 'global-var';
             }
             break;
           }
@@ -122,7 +187,9 @@ export class DynamicProcessor {
       } else if (pattern !== null) {
         if (section === 'object-flags') {
           for (const objectName of line.split(/\s+/)) {
-            flags.add(fill(pattern, objectName));
+            const flag = fill(pattern, objectName);
+            flags.add(flag);
+            kinds[flag] = 'object-flag';
           }
         } else {
           const match = OBJECT_VALUE_RE.exec(line);
@@ -133,7 +200,9 @@ export class DynamicProcessor {
             } else if (pattern === RELATION_PATTERN) {
               relations.set(objectName, value);
             } else {
-              vars[fill(pattern, objectName)] = fill(pattern, objectName, value);
+              const text = fill(pattern, objectName, value);
+              vars[fill(pattern, objectName)] = text;
+              kinds[text] = 'object-var';
             }
           }
         }
@@ -145,10 +214,12 @@ export class DynamicProcessor {
     // relation.
     for (const [objectName, parent] of parents) {
       const relation = relations.get(objectName) ?? '<unset>';
-      vars[fill(LOCATION_PATTERN, objectName)] = fill(LOCATION_PATTERN, objectName, relation, parent);
+      const text = fill(LOCATION_PATTERN, objectName, relation, parent);
+      vars[fill(LOCATION_PATTERN, objectName)] = text;
+      kinds[text] = 'object-var';
     }
 
-    return { flags, vars };
+    return { flags, vars, kinds };
   }
 
   /**

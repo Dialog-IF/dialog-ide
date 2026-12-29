@@ -1,5 +1,6 @@
+import { DYNAMIC_KINDS } from '../dynamic';
 import { SkeinTree } from '../tree';
-import { renderApp, renderKnotList, renderNavbar, renderPage, SessionDisplayInfo } from './render';
+import { DynamicViewState, renderApp, renderKnotList, renderNavbar, renderPage, SessionDisplayInfo } from './render';
 
 const INFO: SessionDisplayInfo = { sessionId: 'default', engine: 'dgdebug', seed: 25002 };
 
@@ -798,6 +799,78 @@ describe('renderKnotList dynamic state', () => {
     expect(knot2Section).toContain('border-warning'); // (lit) removed
     expect(knot2Section).toContain('(score) is 5'); // changed value shown, not the old one
     expect(knot2Section).not.toContain('(score) is 0');
+  });
+});
+
+describe('renderApp full dynamic-state dialog', () => {
+  const view = (knotId: number, filter = ''): DynamicViewState => ({
+    knotId,
+    filter,
+    enabledKinds: new Set(DYNAMIC_KINDS)
+  });
+
+  function tree(): SkeinTree {
+    return SkeinTree.newTree('dgdebug', 1)
+      .updateDynamicState(0, { flags: new Set(['(game started)']), vars: {}, kinds: { '(game started)': 'global-flag' } })
+      .addChild(0, 'light torch', { text: 'It flickers.\n', inputType: 'line' }) // id 1
+      .updateDynamicState(1, {
+        flags: new Set(['(game started)', '(torch lit)']),
+        vars: {},
+        kinds: { '(game started)': 'global-flag', '(torch lit)': 'global-flag' }
+      })
+      .addChild(1, 'x', { text: 'Nothing.\n', inputType: 'line' }) // id 2: no capture of its own
+      .setActiveKnotId(1);
+  }
+
+  it('renders no dialog unless a view is passed', () => {
+    expect(renderApp(INFO, tree())).not.toContain('dynamic-state-modal');
+  });
+
+  it('renders the dialog as the last child of #skein-app, listing the full state (not just changes)', () => {
+    const html = renderApp(INFO, tree(), null, null, false, '', undefined, null, view(1));
+    expect(html).toContain('id="dynamic-state-modal"');
+    expect(html.indexOf('id="dynamic-state-modal"')).toBeGreaterThan(html.indexOf('id="knot-1"'));
+    const modal = html.slice(html.indexOf('id="dynamic-state-modal"'));
+    expect(modal).toContain('after &quot;light torch&quot;');
+    expect(modal).toContain('(game started)'); // unchanged since root, still listed - this is the *full* state
+    expect(modal).toContain('(torch lit)');
+    expect(modal).toContain('2 of 2 shown');
+  });
+
+  it('marks what this command added (relative to the parent) and nothing else', () => {
+    const modal = renderApp(INFO, tree(), null, null, false, '', undefined, null, view(1)).split('id="dynamic-state-modal"')[1];
+    expect(modal).toMatch(/border-success[^"]*" data-kind="global-flag"><span class="font-bold mr-1">\+<\/span>\(torch lit\)/);
+    expect(modal).toMatch(/border-transparent[^"]*" data-kind="global-flag">\(game started\)/);
+  });
+
+  it('titles the root knot "startup" and does not mark anything there', () => {
+    const modal = renderApp(INFO, tree(), null, null, false, '', undefined, null, view(0)).split('id="dynamic-state-modal"')[1];
+    expect(modal).toContain('Dynamic State — startup');
+    expect(modal).not.toContain('Highlighted');
+  });
+
+  it("falls back to the nearest ancestor's state for a knot with no capture of its own, and says so", () => {
+    const modal = renderApp(INFO, tree(), null, null, false, '', undefined, null, view(2)).split('id="dynamic-state-modal"')[1];
+    expect(modal).toContain('State as of &quot;light torch&quot;');
+    expect(modal).toContain('(torch lit)');
+    expect(modal).not.toContain('Highlighted');
+  });
+
+  it('explains when neither the knot nor any ancestor has a capture', () => {
+    const bare = SkeinTree.newTree('dgdebug', 1).addChild(0, 'look', { text: 'a', inputType: 'line' });
+    const modal = renderApp(INFO, bare, null, null, false, '', undefined, null, view(1)).split('id="dynamic-state-modal"')[1];
+    expect(modal).toContain('No dynamic state has been captured yet');
+  });
+
+  it('passes the filter through, and renders nothing when the knot no longer exists', () => {
+    const filtered = renderApp(INFO, tree(), null, null, false, '', undefined, null, view(1, 'torch'));
+    expect(filtered).toContain('1 of 2 shown');
+    expect(renderApp(INFO, tree(), null, null, false, '', undefined, null, view(99))).not.toContain('dynamic-state-modal');
+  });
+
+  it('renderPage threads the view through to the same dialog', () => {
+    const html = renderPage(INFO, tree(), null, null, false, '', undefined, null, 'light', view(1));
+    expect(html).toContain('id="dynamic-state-modal"');
   });
 });
 

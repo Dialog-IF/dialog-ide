@@ -29,6 +29,7 @@
 | `⌥D` | Delete
 | `⌥X` | Toggle expand / collapse in the nav graph
 | `⌥T` | Trace
+| `⌥S` | Show Complete State
 |===
 
 * *Insert Parent* and *Splice Out* are in the "..." menu with no accelerator.

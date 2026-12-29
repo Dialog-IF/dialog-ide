@@ -216,7 +216,7 @@ The skein interface is designed to support the following key development workflo
 
 6. **Keyboard-First Operation**: The interface is optimized for mouse-free operation with comprehensive keyboard shortcuts for all functions, following dialog-tool's design pattern of efficient arrow-based navigation and keyboard accelerators.
 
-7. **Non-Modal Interface Design**: Where appropriate, the IDE avoids excessive use of modal dialogs that interrupt workflow. Instead, features like trace view and dynamic state display are implemented as integrated editor tabs or panes to maintain seamless development flow while still providing access to debugging information.
+7. **Non-Modal Interface Design**: Where appropriate, the IDE avoids excessive use of modal dialogs that interrupt workflow. Instead, features like trace view and dynamic state display are implemented as integrated editor tabs or panes to maintain seamless development flow while still providing access to debugging information. The one deliberate exception is the read-only "Show Complete State…" dialog, which lists the complete state at a single knot (the inline change chips cover the common case non-modally).
 
 ### Mode Switching
 - **Edit Mode**: File hierarchy on left, editor windows on right
