@@ -1199,17 +1199,37 @@ export class SkeinService implements ProgressHost {
     await readRequestBody(req);
 
     try {
-      await this.saveHandler();
+      await this.saveActiveSession();
     } catch (error) {
       console.error('Failed to save session:', error);
+      // postAction is fire-and-forget, so without this a failed save is completely silent.
+      this.broadcastFlash(`Failed to save: ${error instanceof Error ? error.message : String(error)}`, 'error');
       res.writeHead(500);
       res.end();
       return;
     }
 
-    this.lastSavedTree = this.activeSession.getTree();
+    this.broadcastFlash('Saved');
     res.writeHead(204);
     res.end();
+  }
+
+  /**
+   * Runs the save handler and records the saved tree as the new clean baseline. The tree is
+   * captured *before* the (async) save starts - the same instant the handler reads it - so an edit
+   * landing mid-save still shows as dirty rather than being swallowed. Then re-renders, since
+   * nothing else changed that would otherwise push a patch: without this the navbar's unsaved
+   * marker (and highlighted Save button) would stay up after a successful save until the next edit.
+   * Callers must have checked activeSession/saveHandler are set.
+   */
+  private async saveActiveSession(): Promise<void> {
+    const session = this.activeSession!;
+    const savedTree = session.getTree();
+    await this.saveHandler!();
+    if (this.activeSession === session) {
+      this.lastSavedTree = savedTree;
+      this.broadcast();
+    }
   }
 
   /**
@@ -1241,8 +1261,7 @@ export class SkeinService implements ProgressHost {
         return;
       }
       try {
-        await this.saveHandler();
-        this.lastSavedTree = this.activeSession.getTree();
+        await this.saveActiveSession();
       } catch (error) {
         console.error('Failed to save before quit:', error);
         res.writeHead(500);
