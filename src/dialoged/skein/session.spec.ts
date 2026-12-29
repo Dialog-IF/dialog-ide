@@ -2043,6 +2043,40 @@ describe('SkeinSession', () => {
     });
   });
 
+  describe('toggleFixedWidth', () => {
+    it('flips the tree\'s fixed-width setting and emits a change', async () => {
+      const session = await startedSessionWith(
+        SkeinTree.newTree('dgdebug', 1).addChild(0, 'look', { text: 'a', inputType: 'line' })
+      );
+      const onChange = jest.fn();
+      session.onChange(onChange);
+
+      session.toggleFixedWidth();
+      expect(session.getTree().getFixedWidth()).toBe(true);
+      expect(onChange).toHaveBeenCalledTimes(1);
+
+      session.toggleFixedWidth();
+      expect(session.getTree().getFixedWidth()).toBe(false);
+    });
+
+    it('is not itself an undoable edit, and is preserved across undo and redo of other edits', async () => {
+      const session = await startedSessionWith(
+        SkeinTree.newTree('dgdebug', 1).addChild(0, 'look', { text: 'a', inputType: 'line' })
+      );
+
+      session.blessKnot(1); // snapshot taken with fixed-width off
+      session.toggleFixedWidth();
+
+      session.undo();
+      expect(session.getTree().getDerivedKnot(1)!.state).toBe('new');
+      expect(session.getTree().getFixedWidth()).toBe(true);
+
+      session.redo();
+      expect(session.getTree().getDerivedKnot(1)!.state).toBe('valid');
+      expect(session.getTree().getFixedWidth()).toBe(true);
+    });
+  });
+
   describe('undo / redo', () => {
     it('reverts the most recent structural edit', async () => {
       const session = await startedSessionWith(

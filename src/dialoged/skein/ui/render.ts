@@ -268,7 +268,10 @@ function renderKnot(
   // font. The floatCluster's menu (renderKnotMenu) opts back out of this via its own font-sans -
   // it's nested inside this same container (to sit inline with the response text) but its text
   // isn't part of the diff and shouldn't inherit the mono font.
-  const monoClass = knot.state !== 'valid' ? ' font-mono' : '';
+  //
+  // The navbar's fixed-width toggle (tree.getFixedWidth, saved in the .skein file) forces the mono
+  // font for every knot too, so games that draw maps/diagrams with character graphics line up.
+  const monoClass = knot.state !== 'valid' || tree.getFixedWidth() ? ' font-mono' : '';
 
   // The response container below is whitespace-pre-wrap (needed to preserve the game's real
   // newlines), so its content must be built with no stray template-literal indentation/blank
@@ -586,6 +589,12 @@ export function renderNavbar(
       data-on:click="@post('/actions/toggle-dynamic-state')"
       title="${dgdebug ? 'Show which dynamic properties (flags/variables) changed after each knot' : 'Dynamic state requires the dgdebug engine'}">
       <div class="icon icon-dynamic" aria-hidden="true"></div><span class="hidden lg:inline">Dynamic State</span>
+    </button>
+    <button type="button" class="btn btn-sm ${tree.getFixedWidth() ? 'btn-primary' : 'btn-ghost bg-base-content/10'}"
+      aria-pressed="${tree.getFixedWidth()}"
+      data-on:click="@post('/actions/toggle-fixed-width')"
+      title="Show every response in a fixed-width font, for games that draw maps or diagrams with characters (saved with the skein)">
+      <div class="icon icon-fixed-width" aria-hidden="true"></div><span class="hidden lg:inline">Fixed Width</span>
     </button>
     <div class="join shrink-0" role="group" aria-label="Filter by marker">
       ${ALL_MARKERS.map((marker) => `

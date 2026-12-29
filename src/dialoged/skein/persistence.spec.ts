@@ -78,6 +78,24 @@ describe('serializeTree / deserializeTree', () => {
     expect(reloaded.getKnot(1)!.marker).toBe(3);
   });
 
+  it('writes the fixed-width header only when on, and round-trips it', () => {
+    const tree = SkeinTree.newTree('dgdebug', 1);
+    const fixed = tree.setFixedWidth(true);
+
+    expect(serializeTree(tree)).not.toContain('fixed-width');
+    expect(serializeTree(fixed)).toContain('fixed-width: true');
+    // A header line, ahead of the first knot separator.
+    expect(serializeTree(fixed).indexOf('fixed-width: true')).toBeLessThan(serializeTree(fixed).indexOf('-'.repeat(80)));
+
+    expect(deserializeTree(serializeTree(fixed)).getFixedWidth()).toBe(true);
+    expect(deserializeTree(serializeTree(tree)).getFixedWidth()).toBe(false);
+  });
+
+  it('treats a file with no fixed-width header (e.g. from dialog-tool) as off', () => {
+    const content = ['seed: 1', 'engine: dgdebug', '-'.repeat(80), 'id: 0', 'label: START', '-'.repeat(80), 'hi'].join('\n');
+    expect(deserializeTree(content).getFixedWidth()).toBe(false);
+  });
+
   it('degrades an unparsable or out-of-range marker value to null rather than throwing', () => {
     const content = [
       'seed: 1',

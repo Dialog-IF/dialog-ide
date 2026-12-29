@@ -161,6 +161,25 @@ describe('renderNavbar', () => {
     expect(on).toContain('btn-primary');
   });
 
+  it('wires the fixed-width toggle to its own route, reflecting the tree\'s setting in aria-pressed and styling', () => {
+    const tree = SkeinTree.newTree('dgdebug', 1);
+    // The button's own opening tag: everything between the last "<button" before its icon and the icon.
+    const off = renderNavbar(INFO, tree).split('icon-fixed-width')[0].split('<button').pop()!;
+    expect(off).toContain(`data-on:click="@post('/actions/toggle-fixed-width')"`);
+    expect(off).toContain('aria-pressed="false"');
+    expect(off).toContain('btn-ghost');
+
+    const on = renderNavbar(INFO, tree.setFixedWidth(true)).split('icon-fixed-width')[0].split('<button').pop()!;
+    expect(on).toContain('aria-pressed="true"');
+    expect(on).toContain('btn-primary');
+  });
+
+  it('keeps the fixed-width toggle enabled for every engine (unlike dynamic state)', () => {
+    const tree = SkeinTree.newTree('frotz', 1);
+    const button = renderNavbar({ ...INFO, engine: 'frotz' }, tree).split('icon-fixed-width')[0].split('<button').pop()!;
+    expect(button).not.toContain('disabled');
+  });
+
   it('disables the dynamic-state toggle for a non-dgdebug engine - @dynamic is a dgdebug-only debug command', () => {
     const tree = SkeinTree.newTree('frotz', 1);
     const html = renderNavbar({ ...INFO, engine: 'frotz' }, tree);
@@ -384,6 +403,34 @@ describe('renderNavbar search box', () => {
 });
 
 describe('renderKnotList', () => {
+  describe('fixed-width setting', () => {
+    const responseClasses = (html: string, id: number) =>
+      html.match(new RegExp(`id="knot-${id}"[^]*?class="(w-full flow-root[^"]*)"`))![1];
+
+    it('shows a settled (valid) response in the normal font by default, and in the mono font once fixed-width is on', () => {
+      const tree = SkeinTree.newTree('dgdebug', 1); // root knot is valid
+      expect(responseClasses(renderKnotList(tree), 0)).not.toContain('font-mono');
+      expect(responseClasses(renderKnotList(tree.setFixedWidth(true)), 0)).toContain('font-mono');
+    });
+
+    it('applies to every knot on the spine, not just valid ones', () => {
+      const tree = SkeinTree.newTree('dgdebug', 1)
+        .addChild(0, 'look', { text: 'You see nothing.\n', inputType: 'line' })
+        .setActiveKnotId(1)
+        .setFixedWidth(true);
+      const html = renderKnotList(tree);
+      expect(responseClasses(html, 0)).toContain('font-mono');
+      expect(responseClasses(html, 1)).toContain('font-mono');
+    });
+
+    it('still uses the mono font for a non-valid knot when fixed-width is off (the existing diff rendering)', () => {
+      const tree = SkeinTree.newTree('dgdebug', 1)
+        .addChild(0, 'look', { text: 'You see nothing.\n', inputType: 'line' })
+        .setActiveKnotId(1);
+      expect(responseClasses(renderKnotList(tree), 1)).toContain('font-mono');
+    });
+  });
+
   it('renders the active spine from root to the active leaf', () => {
     const tree = SkeinTree.newTree('dgdebug', 1)
       .addChild(0, 'look', { text: 'You see nothing.\n', inputType: 'line' })

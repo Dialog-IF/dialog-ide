@@ -1226,7 +1226,9 @@ export class SkeinSession {
     }
     const previous = this.undoStack.pop()!;
     this.redoStack.push(this.tree);
-    this.tree = previous;
+    // The fixed-width view setting isn't an undoable edit (see toggleFixedWidth) - keep whatever
+    // it is now rather than snapping back to the value the snapshot happened to capture.
+    this.tree = previous.setFixedWidth(this.tree.getFixedWidth());
     this.closeMenus();
     this.changeEmitter.emit('change');
   }
@@ -1238,7 +1240,7 @@ export class SkeinSession {
     }
     const next = this.redoStack.pop()!;
     this.undoStack.push(this.tree);
-    this.tree = next;
+    this.tree = next.setFixedWidth(this.tree.getFixedWidth()); // see undo()
     this.closeMenus();
     this.changeEmitter.emit('change');
   }
@@ -1280,6 +1282,17 @@ export class SkeinSession {
 
   public getShowDynamicState(): boolean {
     return this.showDynamicState;
+  }
+
+  /**
+   * The navbar's fixed-width toggle (POST /actions/toggle-fixed-width). Unlike showDynamicState
+   * this lives on the tree, because it's saved in the .skein file - so flipping it changes the
+   * tree (and so marks the skein as having unsaved changes). It deliberately pushes no undo
+   * snapshot: it's a view setting, not a content edit, and undo/redo preserve its current value.
+   */
+  public toggleFixedWidth(): void {
+    this.tree = this.tree.setFixedWidth(!this.tree.getFixedWidth());
+    this.changeEmitter.emit('change');
   }
 
   /**

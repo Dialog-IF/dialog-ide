@@ -163,6 +163,9 @@ wraparound and remembering where it left off for each status.
 * *Search* — described below.
 * *Dynamic State* — a toggle that shows, inline after each knot, what changed in the game world.
 Available only with the `dgdebug` engine; see xref:dynamic-state-and-trace.adoc[].
+* *Fixed Width* — a toggle that shows every response in a fixed-width font, so games that draw maps
+or other diagrams with characters line up. The setting is saved in the `.skein` file, so it is
+remembered for that skein (and counts as an unsaved change until you save).
 * *Marker filter* — four colour swatches. Each narrows the nav graph to branches that contain that
 marker colour; clicking the active one again clears the filter.
 * *Save* (kbd:[⌘S]), *Replay All* (kbd:[⌥⇧R]), and *Bless Transcript* (kbd:[⌥⇧B]).

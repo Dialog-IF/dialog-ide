@@ -592,6 +592,11 @@ export class SkeinService implements ProgressHost {
       return;
     }
 
+    if (req.method === 'POST' && url.pathname === '/actions/toggle-fixed-width') {
+      await this.handleToggleFixedWidth(req, res);
+      return;
+    }
+
     if (req.method === 'POST' && url.pathname === '/actions/trace-knot') {
       await this.handleTraceKnot(req, res);
       return;
@@ -1290,6 +1295,25 @@ export class SkeinService implements ProgressHost {
 
     await readRequestBody(req);
     this.activeSession.toggleShowDynamicState();
+
+    res.writeHead(204);
+    res.end();
+  }
+
+  /**
+   * POST /actions/toggle-fixed-width - no body. The navbar's fixed-width toggle (render.ts's
+   * renderNavbar); flips session.ts's toggleFixedWidth, a per-skein setting saved in the .skein
+   * file's header (so, unlike toggle-dynamic-state, it does change the tree and marks it dirty).
+   */
+  private async handleToggleFixedWidth(req: http.IncomingMessage, res: http.ServerResponse): Promise<void> {
+    if (!this.activeSession) {
+      res.writeHead(400);
+      res.end();
+      return;
+    }
+
+    await readRequestBody(req);
+    this.activeSession.toggleFixedWidth();
 
     res.writeHead(204);
     res.end();
