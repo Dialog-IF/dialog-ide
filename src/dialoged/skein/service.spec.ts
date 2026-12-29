@@ -1556,6 +1556,44 @@ describe('SkeinService', () => {
       expect(saveCalls).toBe(1);
     });
 
+    // Regression: a successful save changes no tree, so nothing pushed a re-render - the standalone
+    // (dgbuild) navbar kept showing "● Save" / data-dirty="true" until the next unrelated edit, so
+    // Save looked like it did nothing.
+    it('re-renders after a successful save so the unsaved marker clears (standalone)', async () => {
+      const standalone = new SkeinService({ port: 0, host: 'localhost', mediaRoot: MEDIA_ROOT, standalone: true });
+      await standalone.start();
+      const savedTree = SkeinTree.newTree('dgdebug', 1);
+      let current = savedTree;
+      const fake = createFakeSession(savedTree);
+      const session = { ...fake, getTree: () => current };
+      standalone.setActiveSession(session as unknown as SkeinSession, 'default', async () => {});
+
+      const chunks: string[] = [];
+      const req = http.get(`http://localhost:${standalone.getPort()}/events`, (res) => {
+        res.on('data', (chunk) => chunks.push(chunk.toString()));
+      });
+      try {
+        await waitFor(() => chunks.join('').includes('resetAndFocusCommandInput'));
+
+        current = savedTree.setFixedWidth(true); // an edit, then the change notification
+        fake.emitChange();
+        await waitFor(() => chunks.join('').includes('data-dirty="true"'));
+        expect(standalone.isDirty()).toBe(true);
+
+        chunks.length = 0;
+        const res = await post(`http://localhost:${standalone.getPort()}/actions/save`, {});
+        expect(res.status).toBe(204);
+
+        await waitFor(() => chunks.join('').includes('data-dirty="false"'));
+        await waitFor(() => chunks.join('').includes('sk.showFlash("Saved")'));
+        expect(chunks.join('')).not.toContain('data-dirty="true"');
+        expect(standalone.isDirty()).toBe(false);
+      } finally {
+        req.destroy();
+        await standalone.stop();
+      }
+    });
+
     it('500s when the save handler rejects', async () => {
       const tree = SkeinTree.newTree('dgdebug', 1);
       const fake = createFakeSession(tree);
