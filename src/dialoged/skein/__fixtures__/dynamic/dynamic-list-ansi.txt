@@ -1,4 +1,4 @@
-> @dynamic
+ > @dynamic
 [0m[1m[36mGLOBAL FLAGS[0m[36m
 [0m[36m        (scene debugging enabled)                off
         (last action was conversationally active) off (changed)
@@ -35,8 +35,7 @@
 [0m[36m
 [0m[1m[36mGLOBAL VARIABLES[0m[36m
 [0m[36m        (conversation partner $)                #tree
-        (discussable quips $)                   [#vegetable #mineral #vertebrate
- #invertebrate]
+        (discussable quips $)                   [#vegetable #mineral #vertebrate #invertebrate]
         (current quip $)                        #animal
         (previous quip $)                       <unset>
         (grandparent quip $)                    #animal
