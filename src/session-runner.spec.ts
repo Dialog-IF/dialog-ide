@@ -15,7 +15,9 @@ import {
   sessionConfigFromTree,
   sessionIdFromSkeinPath,
   toSessionId,
-  listSkeinFiles
+  listSkeinFiles,
+  pickCurrentSkein,
+  skeinStatusBar
 } from './session-runner';
 
 describe('resolveProjectRoot', () => {
@@ -244,4 +246,58 @@ describe('isAambundleAvailable', () => {
       expect(await isAambundleAvailable(undefined, bundledBinDirForAambundle)).toBe(true);
     }
   );
+});
+
+describe('pickCurrentSkein', () => {
+  it('is the most recently active tab that is running', () => {
+    expect(pickCurrentSkein(['b', 'a'], ['a', 'b'])).toBe('b');
+  });
+
+  it('skips most-recent tabs that have no running session', () => {
+    expect(pickCurrentSkein(['broken', 'a', 'b'], ['a', 'b'])).toBe('a');
+  });
+
+  it('falls back to the most recently started running skein when no running skein has been active', () => {
+    expect(pickCurrentSkein([], ['a', 'b', 'c'])).toBe('c');
+    expect(pickCurrentSkein(['closed'], ['a', 'b'])).toBe('b');
+  });
+
+  it('is undefined when nothing is running', () => {
+    expect(pickCurrentSkein(['a'], [])).toBeUndefined();
+    expect(pickCurrentSkein([], [])).toBeUndefined();
+  });
+});
+
+describe('skeinStatusBar', () => {
+  const a = { sessionId: 'default', engine: 'dgdebug' as const, seed: 42 };
+  const b = { sessionId: 'second', engine: 'frotz' as const, seed: 7 };
+  const c = { sessionId: 'third', engine: 'dgdebug' as const, seed: 1 };
+
+  it('offers to run the default skein when nothing is running', () => {
+    expect(skeinStatusBar([], undefined)).toEqual({
+      text: '$(play) Dialog Skein',
+      tooltip: 'No skein session running - click to run the default skein',
+      command: 'dialog-ide.runDefaultSkein'
+    });
+  });
+
+  it('shows the single running skein with no count', () => {
+    expect(skeinStatusBar([a], 'default')).toEqual({
+      text: '$(debug-stop) Dialog Skein: default.skein (dgdebug)',
+      tooltip: 'Seed 42 - click to open the Skein panel',
+      command: 'dialog-ide.openSkein'
+    });
+  });
+
+  it('shows the current skein plus a count of the others, and lists them all in the tooltip', () => {
+    const state = skeinStatusBar([a, b, c], 'second');
+    expect(state.text).toBe('$(debug-stop) Dialog Skein: second.skein (frotz) +2 more');
+    expect(state.tooltip).toContain('3 skeins running: default.skein, second.skein, third.skein');
+    expect(state.tooltip).toContain('second.skein, seed 7');
+    expect(state.command).toBe('dialog-ide.openSkein');
+  });
+
+  it('falls back to the most recently started skein if the current id is not running', () => {
+    expect(skeinStatusBar([a, b], 'gone').text).toBe('$(debug-stop) Dialog Skein: second.skein (frotz) +1 more');
+  });
 });

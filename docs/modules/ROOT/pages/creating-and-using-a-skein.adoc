@@ -30,15 +30,18 @@ and a file name — the name defaults to `default.skein`. Then starts the sessio
 Explorer, or use the play button in the editor title bar when the file is open as text.
 
 | *Dialog IDE: Open Skein*
-| Brings the tab for the running session back into view.
+| Brings the tab for the current skein back into view.
 
 | *Dialog IDE: Save Skein*
-| Writes the tree back to its `.skein` file, the same as ⌘S in the Skein tab.
+| Writes the current skein's tree back to its `.skein` file, the same as ⌘S in the Skein tab.
 
 | *Dialog IDE: Stop Skein*
-| Closes the running session's tab, which stops the session. If there are unsaved changes, VS Code
+| Closes the current skein's tab, which stops its session. If there are unsaved changes, VS Code
 asks first.
 |===
+
+The *current* skein is the one whose tab you used most recently. With a single skein running it is
+simply that skein; it only matters when you have several running (see below).
 
 Every one of these opens the skein in an editor tab, like any other file. You can also open a
 `.skein` file straight into the Skein yourself: right-click it in the Explorer and choose
@@ -52,10 +55,10 @@ the tab with unsaved changes asks whether to *Save*, *Don't Save*, or *Cancel* �
 tab, and the session, open. Closing the tab stops the session. If VS Code quits with unsaved
 changes, it keeps them and brings them back the next time you open that skein.
 
-Only one session runs at a time. Starting a different skein stops the running one and closes its
-tab; if that skein has unsaved changes you are asked whether to save them first. The status bar
-shows the running session's file and engine, and clicking it brings the tab forward (or, when
-nothing is running, starts the default skein).
+You can run several skeins at once: each has its own tab and its own process, and starting one never
+stops another. The Trace panel and the status bar follow the current skein. The status bar shows
+its file and engine, with a `+2 more` style count when other skeins are running too, and clicking it
+brings the current skein's tab forward (or, when nothing is running, starts the default skein).
 
 `default.skein` is the file the extension reaches for by default. It is the name *New Skein...*
 suggests, the only file *Run Default Skein* will start, and the skein *Export Web Page* reads when
@@ -212,7 +215,7 @@ diffs. *Commit your skeins alongside your source.* They are as much a part of th
 `.dg` files.
 
 Saving is explicit. Only *Save* (⌘S, the navbar button, or *Save* in the close prompt) writes the
-`.skein` file — stopping the session, switching skeins, and choosing *Don't Save* never do. If the
+`.skein` file — stopping the session and choosing *Don't Save* never do. If the
 file changes on disk while a session is open (a colleague's commit, a branch switch), the extension
 prompts you to reload it.
 

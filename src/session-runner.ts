@@ -181,3 +181,60 @@ export function debugTerminalShellArgs(sourceFiles: string[]): string[] {
 export function testTerminalShellArgs(sourceFiles: string[]): string[] {
   return ['--no-header', ...sourceFiles];
 }
+
+/**
+ * Which running skein is "the current one" - the one the Trace panel follows and that Open/Stop/
+ * Save Skein and the status bar act on. It's the most recently active skein tab (`mru`, most
+ * recent first) that has a running session; if none of the tabs in `mru` is running (e.g. every
+ * tab was restored at once with none yet focused), the most recently started running skein
+ * (`running` is in start order, oldest first). Undefined only when nothing is running.
+ */
+export function pickCurrentSkein(mru: readonly string[], running: readonly string[]): string | undefined {
+  const runningIds = new Set(running);
+  return mru.find((id) => runningIds.has(id)) ?? running[running.length - 1];
+}
+
+export interface RunningSkeinSummary {
+  sessionId: string;
+  engine: EngineType;
+  seed: number;
+}
+
+export interface SkeinStatusBarState {
+  text: string;
+  tooltip: string;
+  /** The command a click runs - just focuses the current skein (or starts the default when idle). */
+  command: 'dialog-ide.openSkein' | 'dialog-ide.runDefaultSkein';
+}
+
+/**
+ * The status bar item: idle prompt when nothing runs; otherwise the current skein, plus a "+N
+ * more" count when others are running too, as a reminder that several are live (clicking only
+ * ever focuses the current one - the tooltip lists the rest).
+ */
+export function skeinStatusBar(
+  running: readonly RunningSkeinSummary[],
+  currentId: string | undefined
+): SkeinStatusBarState {
+  const current = running.find((skein) => skein.sessionId === currentId) ?? running[running.length - 1];
+  if (!current) {
+    return {
+      text: '$(play) Dialog Skein',
+      tooltip: 'No skein session running - click to run the default skein',
+      command: 'dialog-ide.runDefaultSkein'
+    };
+  }
+
+  const others = running.length - 1;
+  const more = others > 0 ? ` +${others} more` : '';
+  const tooltip =
+    others > 0
+      ? `${running.length} skeins running: ${running.map((skein) => `${skein.sessionId}.skein`).join(', ')}. ` +
+        `Click to open the current one (${current.sessionId}.skein, seed ${current.seed})`
+      : `Seed ${current.seed} - click to open the Skein panel`;
+  return {
+    text: `$(debug-stop) Dialog Skein: ${current.sessionId}.skein (${current.engine})${more}`,
+    tooltip,
+    command: 'dialog-ide.openSkein'
+  };
+}

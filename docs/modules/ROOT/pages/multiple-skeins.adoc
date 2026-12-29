@@ -8,9 +8,9 @@ more.
 == How it works
 
 Every `.skein` file at the project root is a separate skein. *Dialog IDE: Run Skein...* lists them
-all for you to choose from, and *Dialog IDE: New Skein...* creates a new one. Only one session runs
-at a time, so opening a second skein prompts you to stop the first. The name of the active skein
-appears in the panel's tab.
+all for you to choose from, and *Dialog IDE: New Skein...* creates a new one. Each skein you run
+opens in its own tab, named for its file, and any number of them can run at the same time — starting
+one never stops another.
 
 image::run-skein-picker.png["the Run Skein... QuickPick listing several .skein files"]
 
