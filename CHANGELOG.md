@@ -6,6 +6,7 @@
 - Add a "Show Complete State…" knot-menu item (⌥S) that lists every flag and variable true at a knot, with a text filter and toggles for global flags, per-object flags, global variables, and per-object variables
 - Add a navbar "Fixed Width" toggle that shows every transcript response in a fixed-width font (for character-graphics maps); the setting is saved in the `.skein` file
 - Save now shows a "Saved" (or error) notification, and in `dgbuild new-skein`/`open-skein` the "unsaved changes" marker clears afterward
+- Move the marker filter buttons next to the nav graph toggle, and hide them along with the nav graph
 
 ## 0.7.0 - 28 Dec 2026
 

@@ -622,6 +622,15 @@ export function renderNavbar(
       title="Show or hide the navigation graph">
       <div class="icon icon-sidebar" aria-hidden="true"></div>
     </button>
+    <div id="marker-filter" class="join shrink-0" role="group" aria-label="Filter by marker">
+      ${ALL_MARKERS.map((marker) => `
+      <button type="button" class="btn btn-sm btn-square join-item ${markerFilter === marker ? 'btn-primary' : 'btn-ghost bg-base-content/10'}"
+        aria-pressed="${markerFilter === marker}" aria-label="Filter to knots marked ${MARKER_LABEL[marker]}"
+        data-on:click="$marker = ${marker}; @post('/actions/set-marker-filter')"
+        title="Show only knots marked ${MARKER_LABEL[marker]} (or with a descendant marked ${MARKER_LABEL[marker]}) - click again to clear">
+        <span class="w-3 h-3 rounded-full ${MARKER_SWATCH_CLASS[marker]}" aria-hidden="true"></span>
+      </button>`).join('')}
+    </div>
     <div class="join shrink-0">
       <div class="bg-success text-success-content p-2 font-semibold rounded-l-lg" aria-label="${t.valid} ok knots">${t.valid}</div>
       <button type="button" class="bg-warning text-warning-content p-2 font-semibold disabled:opacity-100" aria-label="${t.new} new knots"
@@ -644,15 +653,6 @@ export function renderNavbar(
       title="Show every response in a fixed-width font, for games that draw maps or diagrams with characters (saved with the skein)">
       <div class="icon icon-fixed-width" aria-hidden="true"></div><span class="hidden lg:inline">Fixed Width</span>
     </button>
-    <div class="join shrink-0" role="group" aria-label="Filter by marker">
-      ${ALL_MARKERS.map((marker) => `
-      <button type="button" class="btn btn-sm btn-square join-item ${markerFilter === marker ? 'btn-primary' : 'btn-ghost bg-base-content/10'}"
-        aria-pressed="${markerFilter === marker}" aria-label="Filter to knots marked ${MARKER_LABEL[marker]}"
-        data-on:click="$marker = ${marker}; @post('/actions/set-marker-filter')"
-        title="Show only knots marked ${MARKER_LABEL[marker]} (or with a descendant marked ${MARKER_LABEL[marker]}) - click again to clear">
-        <span class="w-3 h-3 rounded-full ${MARKER_SWATCH_CLASS[marker]}" aria-hidden="true"></span>
-      </button>`).join('')}
-    </div>
     <div class="flex items-center gap-1 shrink-0 ml-auto">
       <button type="button" class="btn btn-primary${dirty ? ' btn-soft' : ''}" data-on:click="@post('/actions/save')" title="Save this skein to its file - the only thing that ever writes to disk (⌘S)">
         <div class="icon icon-save" aria-hidden="true"></div><span class="hidden lg:inline">${dirty ? '● ' : ''}Save</span>
