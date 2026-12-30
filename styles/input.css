@@ -209,7 +209,8 @@ summary {
    (primary, like the Dynamic State toggle when active); hidden = the same faint tint as the other
    inactive toolbar buttons. Unlayered, so these beat daisyUI's layered .btn variables regardless of
    specificity. */
-html[data-nav-hidden] #tree-pane-outer {
+html[data-nav-hidden] #tree-pane-outer,
+html[data-nav-hidden] #marker-filter {
   display: none;
 }
 #nav-pane-toggle {
