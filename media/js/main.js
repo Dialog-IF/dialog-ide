@@ -839,13 +839,15 @@ window.sk = {
     pane.addEventListener('pointercancel', stopDragging);
     document.addEventListener('pointerleave', stopDragging);
 
-    // Mouse-wheel zoom, centered on the cursor - preventDefault (and { passive: false }, without
-    // which some browsers ignore preventDefault entirely on wheel listeners for scroll-performance
-    // reasons) replaces the pane's native wheel-scroll with zoom instead, matching the request:
-    // panning is already drag-based, so repurposing plain wheel for zoom doesn't remove any
-    // existing way to move around. The exponential factor gives smooth, proportional zoom for
-    // both discrete mouse wheels (large deltaY per notch) and fine-grained trackpad scrolling.
+    // Ctrl/Cmd + mouse-wheel zoom, centered on the cursor. A plain wheel is left alone so the
+    // pane scrolls natively (vertically; Shift+wheel scrolls horizontally). preventDefault (and
+    // { passive: false }, without which some browsers ignore preventDefault entirely on wheel
+    // listeners for scroll-performance reasons) is only called on the zoom path, which also stops
+    // the browser/VS Code's own page zoom from kicking in. Trackpad pinch gestures arrive as wheel
+    // events with ctrlKey set, so they zoom too. The exponential factor gives smooth, proportional
+    // zoom for both discrete mouse wheels (large deltaY per notch) and fine-grained input.
     pane.addEventListener('wheel', (e) => {
+      if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
       const factor = Math.exp(-e.deltaY * 0.0015);
       self._zoomTreeGraph(factor, e.clientX, e.clientY);
