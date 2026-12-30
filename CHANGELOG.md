@@ -7,6 +7,7 @@
 - Add a navbar "Fixed Width" toggle that shows every transcript response in a fixed-width font (for character-graphics maps); the setting is saved in the `.skein` file
 - Save now shows a "Saved" (or error) notification, and in `dgbuild new-skein`/`open-skein` the "unsaved changes" marker clears afterward
 - Move the marker filter buttons next to the nav graph toggle, and hide them along with the nav graph
+- Nav graph: the mouse wheel now scrolls vertically; Ctrl/Cmd+wheel (or a trackpad pinch) zooms
 
 ## 0.7.0 - 28 Dec 2026
 
