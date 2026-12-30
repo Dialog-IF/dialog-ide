@@ -118,8 +118,9 @@ A node with children has a small expand/collapse control beneath it; kbd:[Option
 toggles it for the active knot. New skeins start fully expanded. Connector lines are drawn behind
 the pills and redrawn whenever the tree changes.
 
-To move around a large tree: *drag* the background of the pane to pan it, and use the *mouse wheel*
-to zoom in and out centred on the pointer. A *+* / *−* button pair at the bottom-right zooms centred
+To move around a large tree: *drag* the background of the pane to pan it, or use the *mouse wheel*
+to scroll it vertically (kbd:[Shift] for horizontally). Hold kbd:[Ctrl] (or kbd:[Cmd]) while using the
+mouse wheel to zoom in and out centred on the pointer. A *+* / *−* button pair at the bottom-right zooms centred
 on the middle of the view. The divider between the nav graph and the transcript can be dragged to
 change their split, and the position is remembered.
 
