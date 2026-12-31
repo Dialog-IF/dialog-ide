@@ -62,11 +62,11 @@ export const shots = [
         const knots = page.locator(KNOTS);
         const transcript = union(await rectOf(knots.first()), await rectOf(knots.last()));
         const input = await rectOf(page.locator('#new-command-input').locator('..'));
-        // Centre the callout in the empty stretch between the marker swatches and the Save button, so it
-        // never sits on a control however wide the navbar's left half grows.
-        const swatches = await rectOf(page.locator('nav [aria-label="Filter by marker"]'));
+        // Centre the callout in the empty stretch between the last left-hand control (Fixed Width) and
+        // the Save button, so it never sits on a control however wide the navbar's left half grows.
+        const fixedWidth = await rectOf(page.getByRole('button', { name: 'Fixed Width' }));
         const saveButton = await rectOf(page.getByRole('button', { name: 'Save' }));
-        const spaceInNav = (swatches.x + swatches.width + saveButton.x) / 2;
+        const spaceInNav = (fixedWidth.x + fixedWidth.width + saveButton.x) / 2;
         await annotate(page, [
           { rect: grow(nav, -3), text: 'Navigation bar', at: [spaceInNav, nav.y + nav.height / 2] },
           { rect: grow(tree, -4), text: 'Nav graph', at: [tree.x + 80, tree.y + tree.height - 40] },
