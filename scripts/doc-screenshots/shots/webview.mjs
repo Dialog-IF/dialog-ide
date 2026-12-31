@@ -6,7 +6,7 @@ import path from 'node:path';
 import { addDiffSkein, makeKeyInputProject, makeOrbProject, makeSlowBinDir } from '../lib/fixtures.mjs';
 import { annotate, grow, rectOf, union } from '../lib/annotate.mjs';
 import {
-  KNOTS, blessTranscript, buildOrbSkein, openPage, run, save, selectInTree, settle
+  KNOTS, blessTranscript, buildOrbSkein, openPage, press, run, save, selectInTree, settle
 } from '../lib/skein.mjs';
 import { closeChrome, startSkein } from '../lib/webview.mjs';
 
@@ -167,6 +167,24 @@ export const shots = [
           path: out('dynamic-state-chips'),
           clip: { x: 0, y: 0, width: nav.width, height: last.y + last.height + 8 }
         });
+      })
+  },
+  {
+    slug: 'complete-state-dialog',
+    describe: 'The "Show Complete State..." dialog at a knot: every flag/variable true there, with the entries that command changed highlighted',
+    run: ({ out }) =>
+      // Tall enough (the dialog is 85vh) that all of the entries fit without the list scrolling.
+      withSkein({ ...orbSkein, size: { width: 1360, height: 780 } }, async (page) => {
+        await run(page, 'i');
+        await run(page, 'take orb');
+        // Open it the way the manual describes: Option/Alt+S on the active knot.
+        await press(page, 'Alt+KeyS');
+        const dialog = page.getByRole('dialog', { name: 'Dynamic State' });
+        await dialog.waitFor();
+        await page.waitForTimeout(500);
+        await page.mouse.move(1, 1);
+        // Just the dialog, without the dimmed page around it.
+        await page.screenshot({ path: out('complete-state-dialog'), clip: await rectOf(dialog) });
       })
   },
   {

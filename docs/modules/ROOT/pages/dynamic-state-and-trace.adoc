@@ -33,6 +33,8 @@ find out whether a particular flag or variable is set at all — open a knot's *
 flag and variable at that point as one alphabetical list, written exactly as the chips write them
 (including the combined `($ is $ $)` location predicate).
 
+image::complete-state-dialog.png["the Show Complete State dialog after take orb: a filter field, four category checkboxes, and an alphabetical list of entries with the ones that command changed highlighted"]
+
 To find a specific value:
 
 * Type in the *filter* field. Matching is case-insensitive, and every word you type must appear in

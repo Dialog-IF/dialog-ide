@@ -119,6 +119,10 @@
 | Transcript with the toggle on, +/-/changed chips under a couple of knots.
 | none
 
+| complete-state-dialog | WEBVIEW | dynamic-state-and-trace — Viewing the full state at a knot
+| The Show Complete State dialog (⌥S) after `take orb`: filter field, four category checkboxes, every flag and variable, with the entries that command changed highlighted.
+| none
+
 | trace-panel-with-source-preview | WEBVIEW | dynamic-state-and-trace — Trace
 | Trace panel with an expanded call tree and a hovering syntax-highlighted source-preview popover.
 | none
