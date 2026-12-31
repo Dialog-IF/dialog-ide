@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.9.0 - Unreleased
+
 ## 0.8.0 - 30 Dec 2026
 
 - Run more than one skein at a time (one per tab); the Trace panel, status bar and Open/Stop/Save Skein follow the most recently used one
